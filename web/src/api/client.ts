@@ -81,7 +81,14 @@ interface TokenResponse {
   user: User;
 }
 
+export interface MapTileConfig {
+  url: string;
+  attribution: string;
+  subdomains: string[];
+}
+
 export const api = {
+  mapTiles: () => request<MapTileConfig>("GET", "/api/v1/map/tiles"),
   login: (username: string, password: string) =>
     request<TokenResponse>("POST", "/api/v1/users/login", { username, password }),
   register: (username: string, email: string, password: string) =>

@@ -29,7 +29,6 @@ dependencies = [
 
     # RAG 相关
     "langchain-chroma>=0.1.4",
-    "sentence-transformers==3.3.0",
     "rank-bm25==0.2.2",
     "jieba==0.42.1",
 
@@ -63,6 +62,7 @@ dependencies = [
 ]
 
 [project.optional-dependencies]
+rerank = ["sentence-transformers==3.3.0"]
 memory = ["mem0ai>=2.0.4,<3"]
 dev = [
     "pytest~=9.0.2",

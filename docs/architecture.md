@@ -138,7 +138,7 @@ flowchart LR
     W --> OUT
 ```
 
-- `default_search_adapter` 按配置组装 `FallbackSearchAdapter([Tavily, SearXNG])`，前一个报错（未配置、额度用完、超时）就换下一个，都失败才抛错。
+- `default_search_adapter` 按 DeepSeek、Tavily、SearXNG 的顺序选用已配置的服务。各适配器统一返回 Evidence，前一个服务报错时调用下一个。
 - `RedisSearchCache`：key 是查询的 SHA1，TTL 取 6 小时和证据 `valid_until` 中较早的一个，不足 60 秒就不存。Redis 不可用时跳过缓存，60 秒后再试。CHANGELOG 记录：西安第二次规划从 105 秒降到 27 秒。
 - `SearxngSearchAdapter`：进程内串行，两次请求之间至少隔 `searxng_min_interval_seconds`，避免并发请求触发上游验证码；指定的引擎没有结果时退回默认引擎。
 - `search_for_planning`（`subagents/tools.py`）：规划时把查询改写成"城市 + 关键词"的几组（如"西安 必去景点 推荐"），景点和美食再给用户点名的地点各搜一次，景点再按第一个兴趣搜一次。多组查询时只保留来源或正文里提到目的地的结果，按 URL 去重。

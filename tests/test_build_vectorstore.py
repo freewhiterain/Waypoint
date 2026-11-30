@@ -1,33 +1,44 @@
-import os
+import json
 
-import pytest
+import httpx
 
-from app.rag.local_embeddings import LOCAL_MOCK_COLLECTION
-from scripts.build_vectorstore import build_vectorstore
-
-pytestmark = [
-    pytest.mark.external,
-    pytest.mark.skipif(
-        os.getenv("RUN_OLLAMA_TESTS") != "1",
-        reason="requires RUN_OLLAMA_TESTS=1 and a running local Ollama with qwen3-embedding:4b pulled",
-    ),
-]
+from app.config import settings
+from app.rag.local_knowledge import LocalKnowledgeService
+from scripts import init_rag
 
 
-def test_build_vectorstore_writes_a_queryable_local_collection(tmp_path):
-    from app.rag.local_embeddings import get_ollama_embeddings
-    from app.rag.vectorstore import VectorStoreManager
+async def test_cloud_index_build_and_query_use_the_same_embeddings(tmp_path, monkeypatch):
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.setattr(settings, "embedding_base_url", "https://embedding.example/v1")
+    monkeypatch.setattr(settings, "embedding_model", "test-model")
+    monkeypatch.setattr(settings, "embedding_api_key", "embedding-only")
+    monkeypatch.setattr(settings, "embedding_batch_size", 2)
+    calls = []
 
-    persist_directory = str(tmp_path / "vectorstore")
-    build_vectorstore(persist_directory=persist_directory)
+    def send(client, request, **kwargs):
+        assert str(request.url) == "https://embedding.example/v1/embeddings"
+        assert request.headers["Authorization"] == "Bearer embedding-only"
+        body = json.loads(request.content)
+        assert body["model"] == "test-model"
+        assert body["encoding_format"] == "float"
+        texts = body["input"]
+        assert 1 <= len(texts) <= 2 and all(isinstance(text, str) for text in texts)
+        calls.append(texts)
+        return httpx.Response(200, request=request, json={
+            "object": "list",
+            "data": [
+                {"object": "embedding", "index": i, "embedding": [0.1, 0.2, 0.3]}
+                for i in range(len(texts))
+            ],
+        })
 
-    manager = VectorStoreManager(
-        persist_directory=persist_directory,
-        collection_name=LOCAL_MOCK_COLLECTION,
-        embeddings=get_ollama_embeddings(),
-    )
-    vectorstore = manager.load_vectorstore()
+    monkeypatch.setattr(httpx.Client, "send", send)
+    await init_rag.main()
+    assert len(calls) > 1
+    assert LocalKnowledgeService().vectorstore.similarity_search("熊猫基地", k=1)
+    assert calls[-1] == ["熊猫基地"]
 
-    results = vectorstore.similarity_search_with_score("熊猫基地", k=1)
-
-    assert results
+    monkeypatch.setattr(settings, "embedding_model", "another-model")
+    assert LocalKnowledgeService().vectorstore is None
+    monkeypatch.setattr(settings, "embedding_model", "test-model")
+    assert LocalKnowledgeService().vectorstore is not None

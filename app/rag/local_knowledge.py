@@ -8,7 +8,6 @@ from langchain_core.documents import Document
 from app.config import settings
 from app.rag.document_loader import DocumentManager
 from app.rag.evidence import evidence_from_document
-from app.rag.local_embeddings import LOCAL_MOCK_COLLECTION, get_ollama_embeddings
 from app.rag.reranker import CrossEncoderReranker, RelevanceReranker
 from app.rag.retriever import HybridRetriever
 from app.rag.text_splitter import ParentDocumentSplitter
@@ -33,11 +32,7 @@ class LocalKnowledgeService:
     @staticmethod
     def _load_vectorstore() -> Chroma | None:
         try:
-            manager = VectorStoreManager(
-                collection_name=LOCAL_MOCK_COLLECTION,
-                embeddings=get_ollama_embeddings(),
-            )
-            return manager.load_vectorstore()
+            return VectorStoreManager().load_vectorstore()
         except Exception as exc:
             app_logger.warning(f"本地向量库不可用，Dense 检索退化为跳过：{type(exc).__name__}: {exc}")
             return None

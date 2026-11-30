@@ -1,4 +1,4 @@
-"""联网搜索适配器：Tavily、自建 SearXNG，以及按顺序降级的组合。"""
+"""联网搜索适配器，将不同服务的结果转换为 Evidence。"""
 
 from __future__ import annotations
 
@@ -32,7 +32,7 @@ class TavilySearchAdapter:
         async def operation():
             async with httpx.AsyncClient(timeout=settings.external_timeout_seconds, trust_env=False) as client:
                 response = await client.post(
-                    "https://api.tavily.com/search",
+                    settings.tavily_search_url,
                     json={
                         "api_key": self.api_key,
                         "query": query,
@@ -62,6 +62,47 @@ class TavilySearchAdapter:
             )
             for item in data.get("results", [])
             if item.get("content") or item.get("title")
+        ]
+
+
+class DeepSeekSearchAdapter:
+    def __init__(self):
+        self.executor = ResilientExecutor(
+            timeout_seconds=settings.external_timeout_seconds,
+            max_retries=settings.external_max_retries,
+        )
+
+    async def search(self, query: str, max_results: int = 5) -> list[Evidence]:
+        keywords = query.strip()[:128]
+        if not keywords:
+            return []
+        count = max(1, min(max_results, 50))
+
+        async def operation():
+            async with httpx.AsyncClient(timeout=settings.external_timeout_seconds, trust_env=False) as client:
+                response = await client.post(
+                    settings.deepseek_search_url,
+                    headers={"Authorization": f"Bearer {settings.deepseek_search_api_key}"},
+                    json={"query": keywords, "count": count, "need_content": False},
+                )
+                response.raise_for_status()
+                return response.json()["results"]
+
+        hits = await self.executor.execute(f"deepseek:{count}:{keywords}", operation, ttl_seconds=1800)
+        now = datetime.now(timezone.utc)
+        return [
+            Evidence(
+                content=hit.get("summary") or hit.get("snippet") or hit["title"],
+                source=hit.get("title") or hit["url"],
+                source_url=hit["url"],
+                retrieved_at=now,
+                valid_from=now,
+                valid_until=now + timedelta(hours=6),
+                confidence=hit["rerank_score"] / 3,
+                metadata={"provider": "deepseek", "query": keywords},
+            )
+            for hit in hits
+            if hit.get("url") and (hit.get("summary") or hit.get("snippet") or hit.get("title"))
         ]
 
 
@@ -158,13 +199,14 @@ class RedisSearchCache:
     MAX_TTL_SECONDS = 6 * 3600
     RETRY_AFTER_SECONDS = 60
 
-    def __init__(self, url: str | None = None):
+    def __init__(self, url: str | None = None, namespace: str = ""):
         self.url = url or settings.redis_url
+        self.namespace = namespace
         self._client = None
         self._down_until = 0.0
 
     def _key(self, query: str, max_results: int) -> str:
-        return self.PREFIX + hashlib.sha1(f"{max_results}:{query}".encode()).hexdigest()
+        return self.PREFIX + hashlib.sha1(f"{self.namespace}:{max_results}:{query}".encode()).hexdigest()
 
     async def _redis(self):
         if time.monotonic() < self._down_until:
@@ -227,10 +269,16 @@ class FallbackSearchAdapter:
 
 
 def default_search_adapter() -> FallbackSearchAdapter | None:
-    """按配置组装搜索链：Tavily 在前（质量更好），SearXNG 兜底。都没配时返回 None。"""
+    """依次使用已配置的 DeepSeek、Tavily 和 SearXNG。"""
     adapters: list[SearchAdapter] = []
+    endpoints = []
+    if settings.deepseek_search_api_key.strip():
+        adapters.append(DeepSeekSearchAdapter())
+        endpoints.append(("deepseek", settings.deepseek_search_url))
     if settings.tavily_api_key:
         adapters.append(TavilySearchAdapter())
+        endpoints.append(("tavily", settings.tavily_search_url))
     if settings.searxng_url:
         adapters.append(SearxngSearchAdapter())
-    return FallbackSearchAdapter(adapters, cache=RedisSearchCache()) if adapters else None
+        endpoints.append(("searxng", settings.searxng_url, settings.searxng_engines))
+    return FallbackSearchAdapter(adapters, cache=RedisSearchCache(namespace=json.dumps(endpoints))) if adapters else None

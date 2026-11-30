@@ -1,3 +1,4 @@
+import pytest
 from langchain_core.documents import Document
 
 from app.rag.retriever import HybridRetriever
@@ -49,10 +50,42 @@ def test_vectorstore_manager_uses_injected_embeddings_instead_of_dashscope(tmp_p
     assert manager.embeddings is sentinel
 
 
-def test_get_ollama_embeddings_points_at_local_ollama_openai_compatible_endpoint():
-    from app.rag.local_embeddings import get_ollama_embeddings
+def test_existing_local_ollama_configuration_still_works_without_key(monkeypatch):
+    from app.config import settings
+    from app.rag.local_embeddings import get_embeddings
 
-    embeddings = get_ollama_embeddings()
+    monkeypatch.setattr(settings, "embedding_base_url", "http://127.0.0.1:11434/v1")
+    monkeypatch.setattr(settings, "embedding_model", "qwen3-embedding:4b")
+    monkeypatch.setattr(settings, "embedding_api_key", "")
+
+    embeddings = get_embeddings()
 
     assert embeddings.openai_api_base == "http://127.0.0.1:11434/v1"
     assert embeddings.model == "qwen3-embedding:4b"
+
+
+def test_missing_remote_key_falls_back_to_keyword_search(monkeypatch):
+    from app.config import settings
+    from app.rag.local_embeddings import get_embeddings
+    from app.rag.local_knowledge import LocalKnowledgeService
+
+    monkeypatch.setattr(settings, "embedding_base_url", "https://embedding.example/v1")
+    monkeypatch.setattr(settings, "embedding_api_key", "")
+    monkeypatch.setattr(settings, "llm_api_key", "chat-key")
+    monkeypatch.setenv("OPENAI_API_KEY", "unrelated-key")
+    with pytest.raises(ValueError, match="EMBEDDING_API_KEY"):
+        get_embeddings()
+
+    service = LocalKnowledgeService(documents=[Document(page_content="成都熊猫基地")])
+    assert service.vectorstore is None
+    assert service.search("熊猫")[0].content
+
+
+def test_empty_base_url_cannot_send_embedding_key_to_sdk_default(monkeypatch):
+    from app.config import settings
+    from app.rag.local_embeddings import get_embeddings
+
+    monkeypatch.setattr(settings, "embedding_base_url", " ")
+    monkeypatch.setattr(settings, "embedding_api_key", "embedding-only")
+    with pytest.raises(ValueError, match="EMBEDDING_BASE_URL"):
+        get_embeddings()

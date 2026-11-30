@@ -86,12 +86,10 @@ flowchart LR
 ### 1. 依赖
 
 - Python 3.11+、Node 18+、Docker Desktop
-- 本地 [Ollama](https://ollama.com/)（Embedding 用，不需要外部 Key）
 
 ```powershell
 python -m venv .venv
 .venv\Scripts\python.exe -m pip install -e ".[dev]"
-ollama pull qwen3-embedding:4b
 ```
 
 ### 2. 配置
@@ -105,6 +103,22 @@ ENABLE_EXTERNAL_TOOLS=true            # 打开后才会查天气、高德、联�
 AMAP_API_KEY=...                      # 可选：地点间真实耗时
 TAVILY_API_KEY=...                    # 可选：深入研究时联网搜索
 ```
+
+#### 知识库向量检索
+
+4 GB 服务器可通过 OpenAI 兼容的 Embedding API 生成文档向量和查询向量。下面以阿里云百炼北京地域为例，其他服务商可替换地址、模型和密钥。地址填到 API 根路径，客户端会追加 `/embeddings`。[百炼接口文档](https://help.aliyun.com/zh/model-studio/embedding-interfaces-compatible-with-openai)
+
+```dotenv
+EMBEDDING_BASE_URL=https://dashscope.aliyuncs.com/compatible-mode/v1
+EMBEDDING_MODEL=text-embedding-v4
+EMBEDDING_API_KEY=替换为向量服务的密钥
+EMBEDDING_BATCH_SIZE=10
+ENABLE_CROSS_ENCODER_RERANK=false
+```
+
+在项目根目录执行 `python scripts/init_rag.py`，将 `data/documents/` 的文本分块发送给向量服务，索引保存在服务器的 `data/vectorstore/`。查询时只需为检索文本生成向量。切换服务地址或模型后重新执行建库命令，再重启应用。每套配置使用独立的索引集合；缺少索引、云端密钥或查询接口不可用时，检索会回退到 BM25。
+
+已有本机 Ollama 环境可以沿用原地址和模型。4 GB 部署使用默认的词项重排。若要开启本地 CrossEncoder 重排，先安装 `pip install ".[rerank]"`。
 
 `LLM_DISABLE_THINKING` 保持 `true`：DeepSeek 的 thinking 模式不支持强制 `tool_choice`，而结构化输出依赖它。
 
@@ -188,7 +202,8 @@ data/documents/    RAG 文档（开发用模拟资料）
 
 - **地点库**（`data/places/`）：北京、上海、广州、深圳、成都、重庆、杭州、南京、苏州、武汉 10 城约 1.2 万条景点、
   餐厅、住宿，来自 [ChinaTravel](https://huggingface.co/datasets/LAMDA-NeSy/ChinaTravel-Sandbox) 静态快照。
-- **联网搜索**：Tavily → 自建 SearXNG 降级链（`SEARXNG_URL`），地点库没覆盖的城市靠它找景点和餐厅，结果经证据治理后才进入候选。
+- **联网搜索**：开启 `ENABLE_EXTERNAL_TOOLS` 后按已配置的 DeepSeek、Tavily、SearXNG 顺序调用。DeepSeek 使用 `DEEPSEEK_SEARCH_API_KEY` 和 `DEEPSEEK_SEARCH_URL`，通过 Bearer 鉴权发送 `query`、`count`、`need_content`，将返回的标题、链接和摘要转换为项目的 Evidence。Tavily 使用 `TAVILY_API_KEY` 和 `TAVILY_SEARCH_URL`，保留自己的请求格式。[DeepSeek 搜索接口](https://api-docs.deepseek.com/zh-cn/guides/search/)
+- **网页地图**：在项目根目录的 `.env` 中填写 `MAP_TILE_URL`（含 `{z}`、`{x}`、`{y}` 的兼容 XYZ 底图模板）、`MAP_TILE_ATTRIBUTION`（公开署名文本）。模板使用 `{s}` 时设置 `MAP_TILE_SUBDOMAINS`。选择与现有坐标匹配的底图。配置修改后重启后端，再打开地图即可生效。瓦片地址会发送给浏览器。
 - **天气**：Open-Meteo（16 天，免费版仅限非商业用途），高德作备用。
 - **路程**：交通图谱（表 `travelroute`）→ 高德 → 坐标估算。
 - 没有可用数据源时明确说明查不到；不提供购票、预订、支付等交易功能。
@@ -196,4 +211,4 @@ data/documents/    RAG 文档（开发用模拟资料）
 ## 技术栈
 
 LangGraph 1.0 · LangChain 1.2 · FastAPI · PostgreSQL 17 + pgvector · Redis · ChromaDB · DeepSeek（OpenAI 兼容）·
-Ollama Embedding · SSE · React 18 · TypeScript · Tailwind CSS · Leaflet · Zustand
+OpenAI 兼容 Embedding API · SSE · React 18 · TypeScript · Tailwind CSS · Leaflet · Zustand
