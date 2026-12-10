@@ -281,6 +281,9 @@ async def build_subagent_tools(
         "search_hotels": "hotel_mcp",
         "get_hotel_availability": "hotel_mcp",
         "web_search": "search_mcp",
+        "get-tickets": "rail_12306",
+        "get-station-code-of-citys": "rail_12306",
+        "query_tickets": "rail_12306",
     }
     for tool in mcp_tools:
         name = getattr(tool, "name", "")

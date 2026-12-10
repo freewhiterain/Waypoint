@@ -1,7 +1,8 @@
 import { useEffect, useRef, useState } from "react";
-import { ArrowUp, Loader2, Menu, PanelRightOpen, Square } from "lucide-react";
+import { ArrowUp, ClipboardPaste, Loader2, Menu, PanelRightOpen, Square } from "lucide-react";
 import { useChat } from "@/store/chat";
 import { MessageItem } from "./MessageItem";
+import { ImportModal } from "./ImportModal";
 
 const SUGGESTIONS = [
   { emoji: "🐼", title: "成都 3 天美食之旅", text: "帮我规划成都三天的行程，下周六出发，喜欢美食" },
@@ -13,6 +14,7 @@ const SUGGESTIONS = [
 function Composer() {
   const { send, busy, canStop, stop } = useChat();
   const [text, setText] = useState("");
+  const [importOpen, setImportOpen] = useState(false);
   const ref = useRef<HTMLTextAreaElement>(null);
 
   useEffect(() => {
@@ -31,6 +33,9 @@ function Composer() {
   return (
     <div className="mx-auto w-full max-w-3xl px-4 pb-5 sm:px-6">
       <div className="card flex items-end gap-2 p-2 focus-within:border-sun-300 focus-within:ring-4 focus-within:ring-sun-100 dark:focus-within:ring-sun-900/30">
+        <button className="btn-ghost h-11 shrink-0 gap-1 px-2 text-xs sm:px-3 sm:text-sm" onClick={() => setImportOpen(true)} aria-label="导入攻略、订单或多城行程" title="导入攻略或订单">
+          <ClipboardPaste className="h-4 w-4" /><span className="hidden sm:inline">导入</span>
+        </button>
         <textarea
           ref={ref}
           rows={1}
@@ -62,6 +67,7 @@ function Composer() {
       {text.length > 3500 && (
         <p role="status" className="mt-1 text-center text-xs text-ink-400">还可输入 {4000 - text.length} 字</p>
       )}
+      {importOpen && <ImportModal onClose={() => setImportOpen(false)} />}
     </div>
   );
 }

@@ -11,7 +11,7 @@ from app.agents.factory import create_planning_registry
 from app.config import settings
 from app.governance.drafts import PostgresDraftRepository
 from app.utils.logger import app_logger
-from app.api.v1 import conversations, chat, health, maps, planning, shares, tools, users
+from app.api.v1 import conversations, chat, health, imports, maps, planning, shares, tools, users
 
 
 @asynccontextmanager
@@ -121,6 +121,7 @@ app.include_router(conversations.router, prefix="/api/v1")
 app.include_router(chat.router, prefix="/api/v1")
 app.include_router(tools.router, prefix="/api/v1")
 app.include_router(planning.router, prefix="/api/v1")
+app.include_router(imports.router, prefix="/api/v1")
 app.include_router(shares.router, prefix="/api/v1")
 app.include_router(maps.router, prefix="/api/v1")
 

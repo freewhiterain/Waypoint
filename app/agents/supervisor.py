@@ -20,6 +20,7 @@ from pydantic import BaseModel, Field
 
 from app.agents.planner import create_research_plan, parallel_groups
 from app.agents.itinerary.planner import plan_itinerary, schedule_by_rules
+from app.agents.itinerary.rules import TRANSPORT_NOTE_PREFIX
 from app.agents.subagents.registry import create_default_subagent_registry
 from app.config import settings
 from app.governance.evidence import EvidenceGovernanceService, ReviewedResearch
@@ -570,6 +571,35 @@ def create_supervisor_graph(
             preview, _ = schedule_by_rules(requirement, results)
             await _geocode_itinerary_options(requirement, results, preview)
         itinerary, scheduling_warnings = await plan_itinerary(requirement, results, llm=planning_llm)
+        if requirement.origin and settings.mcp_12306_url and itinerary:
+            from app.mcp_core.adapters.rail import Rail12306Adapter
+
+            rail = Rail12306Adapter()
+
+            def replace_transport_note(day: ItineraryDay, note: str) -> None:
+                index = next((i for i, value in enumerate(day.notes) if value.startswith(TRANSPORT_NOTE_PREFIX)), None)
+                if index is not None:
+                    day.notes[index] = note
+
+            journeys = [
+                (itinerary[0], requirement.origin, requirement.destination, requirement.departure_date, "出发"),
+                (itinerary[-1], requirement.destination, requirement.origin, itinerary[-1].date, "返程"),
+            ]
+            for day, origin, destination, travel_date, label in journeys:
+                evidence, summary = await rail.query(origin, destination, travel_date)
+                if not evidence:
+                    continue
+                replace_transport_note(
+                    day,
+                    f"{TRANSPORT_NOTE_PREFIX}{label} {origin}→{destination}：{summary}",
+                )
+                results.append(WorkerResult(
+                    task_id=f"rail_12306:{label}:{travel_date.isoformat()}",
+                    worker="transport",
+                    status="completed",
+                    summary=summary,
+                    evidence=evidence,
+                ))
         await _geocode_itinerary_options(requirement, results, itinerary)
         await emit(state, "route_planned", {"days": len(itinerary)})
         return {

@@ -1,11 +1,12 @@
-import { useEffect, useState } from "react";
+import { lazy, Suspense, useEffect, useState } from "react";
 import clsx from "clsx";
-import { BookOpen, Check, ChevronDown, LogOut, MessageSquare, Moon, Pencil, Plus, Settings2, Sun, Trash2, X } from "lucide-react";
+import { BookOpen, Check, ChevronDown, Footprints, LogOut, MessageSquare, Moon, Pencil, Plus, Settings2, Sun, Trash2, X } from "lucide-react";
 import { api, type SavedItinerary } from "@/api/client";
 import { useChat } from "@/store/chat";
 import { relativeTime } from "@/lib/format";
 import { Logo } from "./Logo";
 import { PreferencesModal } from "./PreferencesModal";
+const FootprintModal = lazy(() => import("./FootprintModal").then((m) => ({ default: m.FootprintModal })));
 
 export function useTheme() {
   const [dark, setDark] = useState(() => document.documentElement.classList.contains("dark"));
@@ -43,6 +44,7 @@ export function Sidebar({ onNavigate }: { onNavigate?: () => void }) {
   const [itineraries, setItineraries] = useState<SavedItinerary[]>([]);
   const [formalOpen, setFormalOpen] = useState(false);
   const [preferencesOpen, setPreferencesOpen] = useState(false);
+  const [footprintsOpen, setFootprintsOpen] = useState(false);
 
   useEffect(() => {
     let active = true;
@@ -100,6 +102,9 @@ export function Sidebar({ onNavigate }: { onNavigate?: () => void }) {
           }}
         >
           <Plus className="h-4 w-4" /> 新的旅程
+        </button>
+        <button className="btn-ghost mt-2 w-full justify-center" onClick={() => setFootprintsOpen(true)}>
+          <Footprints className="h-4 w-4" />旅行足迹
         </button>
       </div>
 
@@ -220,6 +225,11 @@ export function Sidebar({ onNavigate }: { onNavigate?: () => void }) {
         </div>
       </div>
       {preferencesOpen && <PreferencesModal onClose={() => setPreferencesOpen(false)} />}
+      {footprintsOpen && (
+        <Suspense fallback={null}>
+          <FootprintModal onClose={() => setFootprintsOpen(false)} />
+        </Suspense>
+      )}
     </aside>
   );
 }

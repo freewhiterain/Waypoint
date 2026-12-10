@@ -1,5 +1,6 @@
 """任务、事件、审批、偏好和正式行程 API。"""
 
+from datetime import date
 from uuid import UUID, uuid4
 from typing import Any, Literal
 
@@ -31,6 +32,8 @@ from app.schemas.governance import ApprovalDecisionRequest, ItinerarySaveRequest
 from app.schemas.planning import TravelRequirement
 from app.schemas.planning import TravelPlanDraft
 from app.services.plan_editor import generate_variant_plan, mutate_plan
+from app.services.footprints import get_user_footprints
+from app.services.multi_city import run_multi_city_planning
 from app.utils.logger import app_logger
 
 router = APIRouter(tags=["旅行规划任务"])
@@ -46,6 +49,22 @@ class PlanMutationRequest(BaseModel):
 class PlanVariantRequest(BaseModel):
     plan: TravelPlanDraft
     mode: Literal["budget", "relaxed"]
+
+
+class MultiCityLegRequest(BaseModel):
+    destination: str = Field(min_length=1, max_length=80)
+    days: int = Field(ge=1, le=30)
+    origin: str | None = Field(default=None, max_length=80)
+
+
+class MultiCityPlanRequest(BaseModel):
+    legs: list[MultiCityLegRequest] = Field(min_length=2, max_length=4)
+    departure_date: date
+    base_requirement: TravelRequirement
+    conversation_id: str | None = Field(
+        default=None,
+        pattern=r"^[0-9a-fA-F]{8}-(?:[0-9a-fA-F]{4}-){3}[0-9a-fA-F]{12}$",
+    )
 
 
 async def run_travel_planning(*args, **kwargs):
@@ -102,6 +121,48 @@ async def create_planning_task(
         "draft": draft.model_dump(mode="json"),
         "draft_version": draft_record.version if draft_record else None,
     }
+
+
+@router.post("/tasks/multi-city")
+async def create_multi_city_task(
+    data: MultiCityPlanRequest,
+    user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+):
+    if data.conversation_id:
+        result = await db.execute(
+            select(Conversation)
+            .where(Conversation.id == data.conversation_id)
+            .where(Conversation.user_id == user.id)
+        )
+        if result.scalar_one_or_none() is None:
+            raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="conversation not found")
+    try:
+        defaults = await resolve_preference_defaults(str(user.id), PostgresPreferenceRepository())
+        base_requirement = apply_preference_defaults(data.base_requirement, defaults)
+    except Exception as exc:
+        app_logger.warning(f"读取长期偏好失败，多城规划按无偏好处理: {type(exc).__name__}")
+        base_requirement = data.base_requirement
+    try:
+        draft = await run_multi_city_planning(
+            data.legs,
+            data.departure_date,
+            base_requirement,
+            runner=run_travel_planning,
+        )
+    except ValueError as exc:
+        raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail=str(exc)) from exc
+    record = None
+    if data.conversation_id:
+        record = await save_trip_draft(
+            PostgresDraftRepository(), str(user.id), data.conversation_id, draft
+        )
+    return {"draft": draft.model_dump(mode="json"), "draft_version": record.version if record else None}
+
+
+@router.get("/footprints")
+async def get_travel_footprints(user: User = Depends(get_current_user)):
+    return await get_user_footprints(str(user.id))
 
 
 @router.get("/tasks/{task_id}")

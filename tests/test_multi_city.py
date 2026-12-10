@@ -1,36 +1,66 @@
-"""一次说了几个城市：一份行程只排第一个，并告诉用户后面的城市排完再接着排。"""
+from datetime import date
 
-from app.services.chat_flow import later_cities
+import pytest
 
-
-def test_cities_mentioned_after_a_next_cue_are_later_stops():
-    assert later_cities("先去成都玩三天再去重庆玩两天，帮我规划", "成都") == ["重庆"]
-    assert later_cities("成都玩两天，然后去重庆、最后到西安", "成都") == ["重庆", "西安"]
+from app.schemas.planning import Evidence, ItineraryDay, TimeSlot, TravelPlanDraft, TravelRequirement, WorkerResult
+from app.services.multi_city import run_multi_city_planning
 
 
-def test_a_single_city_or_a_comparison_is_not_multi_city():
-    assert later_cities("帮我规划成都三天", "成都") == []
-    assert later_cities("成都和重庆哪个好玩", "成都") == []
-    assert later_cities("从上海出发去南京玩两天", "南京") == []
+def base_requirement():
+    return TravelRequirement(destination="成都", departure_date=date(2026, 12, 20), days=1)
 
 
-def test_leg_days_are_read_for_the_later_city():
-    from app.services.chat_flow import _leg_days
+def draft(requirement):
+    return TravelPlanDraft(
+        requirement=requirement,
+        itinerary=[
+            ItineraryDay(
+                day=index + 1,
+                date=requirement.departure_date.fromordinal(requirement.departure_date.toordinal() + index),
+                slots=[TimeSlot(period="morning", title=requirement.destination)],
+                notes=[],
+            )
+            for index in range(requirement.days)
+        ],
+        worker_results=[WorkerResult(task_id="attractions-1", worker="attractions", status="completed", summary="景点资料")],
+        evidence=[Evidence(id="e1", content=f"{requirement.destination} guide", source="test")],
+    )
 
-    assert _leg_days("先去成都玩三天再去重庆玩两天", "重庆") == 2
-    assert _leg_days("成都3天，然后去重庆", "重庆") is None
+
+@pytest.mark.asyncio
+async def test_multi_city_planning_advances_days_merges_and_tags_city_results():
+    called = []
+
+    async def runner(requirement):
+        called.append(requirement)
+        return draft(requirement)
+
+    result = await run_multi_city_planning(
+        [{"destination": "成都", "days": 2}, {"destination": "重庆", "days": 1}],
+        date(2026, 12, 20),
+        base_requirement(),
+        runner=runner,
+    )
+
+    assert [req.departure_date for req in called] == [date(2026, 12, 20), date(2026, 12, 22)]
+    assert called[1].origin == "成都"
+    assert result.requirement.destination == "成都 → 重庆"
+    assert result.requirement.days == 3
+    assert [day.day for day in result.itinerary] == [1, 2, 3]
+    assert result.itinerary[2].notes == ["跨城转场：从 成都 前往 重庆"]
+    assert result.worker_results[1].summary == "[重庆] 景点资料"
+    assert result.evidence[1].metadata["leg_city"] == "重庆"
 
 
-def test_planning_the_next_leg_starts_the_day_after_the_first_ends():
-    from datetime import date
+@pytest.mark.asyncio
+async def test_multi_city_rejects_invalid_leg_count_or_more_than_thirty_days():
+    async def runner(requirement):
+        return draft(requirement)
 
-    from app.schemas.slots import NextLeg, SlotUpdate, TripSlots
-    from app.services.slots import apply_slot_update
-
-    first = TripSlots(destination="成都", departure_date=date(2026, 11, 7), days=3,
-                      next_legs=[NextLeg(city="重庆", days=2)])
-
-    slots, _ = apply_slot_update(first, SlotUpdate(destination="重庆"), user_text="再规划重庆", today=date(2026, 10, 31))
-
-    assert (slots.destination, slots.departure_date, slots.days) == ("重庆", date(2026, 11, 10), 2)
-    assert slots.next_legs == []
+    with pytest.raises(ValueError, match="2 到 4"):
+        await run_multi_city_planning([{"destination": "成都", "days": 1}], date(2026, 1, 1), base_requirement(), runner)
+    with pytest.raises(ValueError, match="30"):
+        await run_multi_city_planning(
+            [{"destination": "成都", "days": 16}, {"destination": "重庆", "days": 15}],
+            date(2026, 1, 1), base_requirement(), runner,
+        )

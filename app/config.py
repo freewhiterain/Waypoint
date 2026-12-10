@@ -113,6 +113,7 @@ class Settings(BaseSettings):
     searxng_min_interval_seconds: float = Field(default=1.0, alias="SEARXNG_MIN_INTERVAL_SECONDS")
     mcp_weather_url: str = Field(default="", alias="MCP_WEATHER_URL")
     mcp_search_url: str = Field(default="", alias="MCP_SEARCH_URL")
+    mcp_12306_url: str = Field(default="", alias="MCP_12306_URL")
     external_timeout_seconds: float = Field(default=10.0, alias="EXTERNAL_TIMEOUT_SECONDS")
     external_max_retries: int = Field(default=2, alias="EXTERNAL_MAX_RETRIES")
 

@@ -78,7 +78,7 @@ class RequirementExtractor:
         """规则命中的字段优先（确定性高），LLM 只补规则漏掉的。"""
         values = rules.model_dump()
         llm_values = llm.model_dump()
-        for field in ("origin", "destination", "departure_date", "days"):
+        for field in ("origin", "destination", "departure_date", "days", "arrival_time", "departure_time"):
             if values[field] is None:
                 values[field] = llm_values[field]
         for field in ("styles", "special_needs", "food_preferences"):
@@ -120,7 +120,7 @@ class RequirementExtractor:
         # "玩两天"很常见，天数里也要认"两"。
         days_match = re.search(r"(\d{1,2}|[一两二三四五六七八九十])(?:天|日)(?:游|行程)", text)
         if days_match is None:
-            days_match = re.search(r"(?:游玩|旅游|旅行|行程|玩)(\d{1,2}|[一两二三四五六七八九十])天", text)
+            days_match = re.search(r"(?:安排|共游玩|游玩|旅游|旅行|行程|玩)(\d{1,2}|[一两二三四五六七八九十])天", text)
         date_match = re.search(r"(20\d{2})[-年/](\d{1,2})[-月/](\d{1,2})日?", text)
         days = None
         if days_match:
@@ -135,6 +135,24 @@ class RequirementExtractor:
                     departure_date = today + timedelta(days=offset)
                     break
         styles = [keyword for keyword in ["文化", "美食", "亲子", "户外", "休闲", "自然"] if keyword in text]
+        arrival_match = re.search(
+            r"(?:(?:预计|约)\s*)?([01]?\d|2[0-3]):([0-5]\d)\s*(?:抵达|到达|到站|落地)"
+            r"|(?:抵达|到达|到站|落地)(?:时间)?[:：\s]*([01]?\d|2[0-3]):([0-5]\d)",
+            text,
+        )
+        departure_match = re.search(
+            r"(?:返程|回程|返航)(?:[^，,。；;\n]{0,20}?)(?:([01]?\d|2[0-3]):([0-5]\d))"
+            r"|(?:返程|回程|返航)(?:出发|起飞)(?:时间)?[:：\s]*([01]?\d|2[0-3]):([0-5]\d)",
+            text,
+        )
+        arrival_time = None
+        if arrival_match:
+            groups = arrival_match.groups()
+            arrival_time = f"{int(groups[0] or groups[2]):02d}:{groups[1] or groups[3]}"
+        departure_time = None
+        if departure_match:
+            groups = departure_match.groups()
+            departure_time = f"{int(groups[0] or groups[2]):02d}:{groups[1] or groups[3]}"
         for interest in RequirementExtractor._extract_interests(text):
             if interest not in styles:
                 styles.append(interest)
@@ -144,6 +162,8 @@ class RequirementExtractor:
             destination=destination,
             departure_date=departure_date,
             days=days,
+            arrival_time=arrival_time,
+            departure_time=departure_time,
             adults=adults,
             children=children,
             styles=styles,

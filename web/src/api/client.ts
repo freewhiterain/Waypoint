@@ -153,6 +153,39 @@ export interface PreferenceRecord {
   updated_at: string;
 }
 
+export interface GuideImportResult {
+  destination: string | null;
+  must_visit: string[];
+  food_preferences: string[];
+  styles: string[];
+  suggested_prompt: string;
+}
+
+export interface BookingImportResult {
+  origin: string | null;
+  destination: string | null;
+  departure_date: string | null;
+  days: number;
+  arrival_time: string | null;
+  departure_time: string | null;
+  hotel_name: string | null;
+  transport_note: string | null;
+  suggested_prompt: string;
+}
+
+export interface FootprintsResult {
+  total_trips: number;
+  total_cities: number;
+  cities: { name: string; count: number; lat: number | null; lng: number | null; latest_date: string | null; titles: string[] }[];
+}
+
+export interface MultiCityRequest {
+  legs: { destination: string; days: number; origin?: string | null }[];
+  departure_date: string;
+  base_requirement: TravelPlanDraft["requirement"];
+  conversation_id?: string | null;
+}
+
 export const api = {
   mapTiles: () => request<MapTileConfig>("GET", "/api/v1/map/tiles"),
   mapRoute: (points: MapRoutePoint[], mode: "driving" | "walking" = "driving") =>
@@ -178,6 +211,13 @@ export const api = {
   proposePreference: (data: { task_id: string; key: string; value: unknown }) =>
     request<ApprovalRecord>("POST", "/api/v1/preferences/proposals", data),
   deletePreference: (key: string) => request<{ deleted: boolean }>("DELETE", `/api/v1/preferences/${encodeURIComponent(key)}`),
+  importGuide: (text: string, destination?: string) =>
+    request<GuideImportResult>("POST", "/api/v1/import/guide", { text, destination }),
+  importBooking: (text: string) =>
+    request<BookingImportResult>("POST", "/api/v1/import/booking", { text }),
+  planMultiCity: (data: MultiCityRequest) =>
+    request<{ draft: TravelPlanDraft; draft_version: number | null }>("POST", "/api/v1/tasks/multi-city", data),
+  getFootprints: () => request<FootprintsResult>("GET", "/api/v1/footprints"),
   login: (username: string, password: string) =>
     request<TokenResponse>("POST", "/api/v1/users/login", { username, password }),
   register: (username: string, email: string, password: string) =>

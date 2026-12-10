@@ -43,6 +43,11 @@ class MCPClientManager:
                     "url": settings.mcp_search_url,
                     "transport": "streamable_http",
                 }
+            if settings.mcp_12306_url:
+                mcp_config["rail_12306"] = {
+                    "url": settings.mcp_12306_url,
+                    "transport": "streamable_http",
+                }
 
             if mcp_config:
                 self.client = MultiServerMCPClient(mcp_config)
@@ -72,6 +77,7 @@ class MCPClientManager:
             "transport_mcp": {"get_transport"},
             "hotel_mcp": {"search_hotels", "get_hotel_availability"},
             "search_mcp": {"web_search"},
+            "rail_12306": {"get-tickets", "get-station-code-of-citys", "query_tickets"},
         }
         allowed_names = {
             name

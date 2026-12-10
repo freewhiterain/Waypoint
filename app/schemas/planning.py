@@ -32,6 +32,8 @@ class TravelRequirement(BaseModel):
     destination: str = Field(min_length=1, max_length=80)
     departure_date: date
     days: int = Field(ge=1, le=30)
+    arrival_time: str | None = Field(default=None, pattern=r"^(?:[01]\d|2[0-3]):[0-5]\d$")
+    departure_time: str | None = Field(default=None, pattern=r"^(?:[01]\d|2[0-3]):[0-5]\d$")
     assumptions: list[str] = Field(default_factory=list)
     adults: int = Field(default=1, ge=1, le=30)
     children: int = Field(default=0, ge=0, le=20)
@@ -61,6 +63,8 @@ class TravelRequirementDraft(BaseModel):
     destination: str | None = None
     departure_date: date | None = None
     days: int | None = Field(default=None, ge=1, le=30)
+    arrival_time: str | None = Field(default=None, pattern=r"^(?:[01]\d|2[0-3]):[0-5]\d$")
+    departure_time: str | None = Field(default=None, pattern=r"^(?:[01]\d|2[0-3]):[0-5]\d$")
     adults: int = Field(default=1, ge=1, le=30)
     children: int = Field(default=0, ge=0, le=20)
     styles: list[str] = Field(default_factory=list)

@@ -9,7 +9,7 @@ from app.schemas.planning import TaskType
 
 _POLICIES: dict[TaskType, frozenset[str]] = {
     "weather": frozenset({"weather_mcp", "weather_fallback_api"}),
-    "transport": frozenset({"transport_mcp", "search_mcp"}),
+    "transport": frozenset({"transport_mcp", "search_mcp", "rail_12306"}),
     "attractions": frozenset({"local_rag", "search_mcp", "deep_research"}),
     "hotel": frozenset({"local_rag", "hotel_mcp", "search_mcp", "deep_research"}),
     "food": frozenset({"local_rag", "search_mcp", "deep_research"}),
