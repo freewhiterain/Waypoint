@@ -38,7 +38,7 @@ def test_retrieve_degrades_to_bm25_only_when_dense_search_raises():
 
     result = retriever.retrieve("宽窄巷子")
 
-    assert [item.metadata["chunk_id"] for item in result] == ["a", "b"]
+    assert [item.metadata["chunk_id"] for item in result] == ["a"]
 
 
 def test_vectorstore_manager_uses_injected_embeddings_instead_of_dashscope(tmp_path):

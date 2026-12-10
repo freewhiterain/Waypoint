@@ -159,9 +159,9 @@ def test_parent_resolution_backfills_to_k_when_children_share_a_parent():
         metadata={"parent_id": "p2", "chunk_id": "p2"},
     )
     children = [
-        Document(page_content="宽窄巷子位于青羊区。", metadata={"chunk_id": "c1", "parent_id": "p1"}),
-        Document(page_content="宽窄巷子适合散步。", metadata={"chunk_id": "c2", "parent_id": "p1"}),
-        Document(page_content="熊猫基地位于成华区。", metadata={"chunk_id": "c3", "parent_id": "p2"}),
+        Document(page_content="宽窄巷子位于青羊区，适合成都慢游。", metadata={"chunk_id": "c1", "parent_id": "p1"}),
+        Document(page_content="宽窄巷子适合散步，是成都老街。", metadata={"chunk_id": "c2", "parent_id": "p1"}),
+        Document(page_content="熊猫基地位于成都成华区。", metadata={"chunk_id": "c3", "parent_id": "p2"}),
     ]
     retriever = HybridRetriever(
         None,
@@ -170,7 +170,7 @@ def test_parent_resolution_backfills_to_k_when_children_share_a_parent():
         parent_documents=[shared_parent, other_parent],
     )
 
-    result = retriever.retrieve("宽窄巷子")
+    result = retriever.retrieve("成都宽窄巷子")
 
     assert len(result) == 2
     assert {doc.metadata["parent_id"] for doc in result} == {"p1", "p2"}

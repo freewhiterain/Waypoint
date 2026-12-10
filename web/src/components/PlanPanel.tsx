@@ -780,6 +780,17 @@ export function PlanPanel({ plan, onClose, readOnly = false, savedVersion = null
     }
   };
 
+  useEffect(() => {
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key !== "Escape") return;
+      if (saveDialogOpen) setSaveDialogOpen(false);
+      else if (compareOpen) setCompareOpen(false);
+      else if (exportOpen) setExportOpen(false);
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [saveDialogOpen, compareOpen, exportOpen]);
+
   const tabs: { id: Tab; label: string; icon: typeof MapIcon }[] = [
     { id: "timeline", label: "行程", icon: ListOrdered },
     { id: "map", label: "地图", icon: MapIcon },
@@ -791,65 +802,69 @@ export function PlanPanel({ plan, onClose, readOnly = false, savedVersion = null
   return (
     <>
     <aside className="flex h-full w-full flex-col bg-[#fbfaf7] dark:bg-ink-900">
-      <header className="flex items-start gap-3 border-b border-ink-100 px-5 py-4 dark:border-ink-800">
-        <div className="min-w-0 flex-1">
-          <p className="text-xs uppercase tracking-widest text-sun-600 dark:text-sun-400">{readOnly ? "只读分享" : "行程草稿"}</p>
-          <h2 className="mt-0.5 truncate font-display text-xl font-semibold">
-            {req.destination} · {req.days} 天
-            {savedVersion != null && <span className="ml-2 inline-flex align-middle rounded-full bg-sun-100 px-2 py-0.5 font-sans text-[10px] font-medium text-sun-700 dark:bg-sun-500/15 dark:text-sun-300">v{savedVersion}</span>}
-          </h2>
-          <p className="text-xs text-ink-400">
-            {formatDate(req.departure_date)} 出发
-            {req.styles.length ? ` · ${req.styles.join("、")}` : ""}
-          </p>
+      <header className="space-y-3 border-b border-ink-100 px-5 py-4 dark:border-ink-800">
+        <div className="flex items-start gap-3">
+          <div className="min-w-0 flex-1">
+            <p className="text-xs uppercase tracking-widest text-sun-600 dark:text-sun-400">{readOnly ? "只读分享" : "行程草稿"}</p>
+            <h2 className="mt-0.5 truncate font-display text-xl font-semibold">
+              {req.destination} · {req.days} 天
+              {savedVersion != null && <span className="ml-2 inline-flex align-middle rounded-full bg-sun-100 px-2 py-0.5 font-sans text-[10px] font-medium text-sun-700 dark:bg-sun-500/15 dark:text-sun-300">v{savedVersion}</span>}
+            </h2>
+            <p className="text-xs text-ink-400">
+              {formatDate(req.departure_date)} 出发
+              {req.styles.length ? ` · ${req.styles.join("、")}` : ""}
+            </p>
+          </div>
+          {onClose && <button className="btn-ghost h-9 w-9 shrink-0 p-0" onClick={onClose} aria-label="关闭行程"><X className="h-4 w-4" /></button>}
         </div>
-        <div className="relative flex shrink-0 items-center gap-1">
+        <div className="relative flex flex-wrap items-center gap-1.5">
           {token && !readOnly && (
-            <button className="btn-ghost h-9 gap-1 px-2 text-xs" onClick={sharePlan} disabled={sharing} title="创建只读分享链接">
-              <Share2 className="h-4 w-4" />分享
+            <button className="btn-ghost h-8 gap-1 px-2 text-xs" onClick={sharePlan} disabled={sharing} title="创建只读分享链接">
+              <Share2 className="h-3.5 w-3.5" />分享
             </button>
           )}
           {!readOnly && (
-            <button className="btn-ghost h-9 gap-1 px-2 text-xs" onClick={() => void openComparison()} disabled={comparing} title="比较当前方案与轻松版、省钱版">
-              {comparing ? <Loader2 className="h-4 w-4 animate-spin" /> : <GitCompareArrows className="h-4 w-4" />}
+            <button className="btn-ghost h-8 gap-1 px-2 text-xs" onClick={() => void openComparison()} disabled={comparing} title="比较当前方案与轻松版、省钱版">
+              {comparing ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <GitCompareArrows className="h-3.5 w-3.5" />}
               方案对比
             </button>
           )}
           {token && !readOnly && (
-            <button className="btn-ghost h-9 gap-1 px-2 text-xs" onClick={() => setSaveDialogOpen(true)} disabled={!savedConversationId && !currentId} title="需关联当前会话才能保存正式行程">
-              <Save className="h-4 w-4" />保存正式行程
+            <button className="btn-ghost h-8 gap-1 px-2 text-xs" onClick={() => setSaveDialogOpen(true)} disabled={!savedConversationId && !currentId} title="需关联当前会话才能保存正式行程">
+              <Save className="h-3.5 w-3.5" />保存正式行程
             </button>
           )}
-          <button
-            className="btn-ghost h-9 gap-1 px-2 text-xs"
-            aria-expanded={exportOpen}
-            aria-haspopup="menu"
-            onClick={() => setExportOpen((open) => !open)}
-          >
-            <Download className="h-4 w-4" />导出
-          </button>
-          {exportOpen && (
-            <div role="menu" className="absolute right-0 top-full z-20 mt-2 w-52 overflow-hidden rounded-xl border border-ink-100 bg-white p-1 shadow-float dark:border-ink-700 dark:bg-ink-800">
-              {[
-                ["markdown", "复制 Markdown"],
-                ["html", "导出离线 HTML 路书"],
-                ["print", "打印 / 导出 PDF"],
-                ["ics", "导出日历 (.ics)"],
-                ["gpx", "导出 GPX 轨迹"],
-                ["kml", "导出 KML 轨迹"],
-              ].map(([action, label]) => (
-                <button
-                  key={action}
-                  role="menuitem"
-                  onClick={() => void exportAction(action)}
-                  className="block w-full rounded-lg px-3 py-2 text-left text-sm text-ink-700 hover:bg-ink-50 dark:text-ink-100 dark:hover:bg-ink-700"
-                >
-                  {label}
-                </button>
-              ))}
-            </div>
-          )}
-          {onClose && <button className="btn-ghost h-9 w-9 p-0" onClick={onClose} aria-label="关闭行程"><X className="h-4 w-4" /></button>}
+          <div className="relative">
+            <button
+              className="btn-ghost h-8 gap-1 px-2 text-xs"
+              aria-expanded={exportOpen}
+              aria-haspopup="menu"
+              onClick={() => setExportOpen((open) => !open)}
+            >
+              <Download className="h-3.5 w-3.5" />导出
+            </button>
+            {exportOpen && (
+              <div role="menu" className="absolute right-0 top-full z-20 mt-1.5 w-52 overflow-hidden rounded-xl border border-ink-100 bg-white p-1 shadow-float dark:border-ink-700 dark:bg-ink-800">
+                {[
+                  ["markdown", "复制 Markdown"],
+                  ["html", "导出离线 HTML 路书"],
+                  ["print", "打印 / 导出 PDF"],
+                  ["ics", "导出日历 (.ics)"],
+                  ["gpx", "导出 GPX 轨迹"],
+                  ["kml", "导出 KML 轨迹"],
+                ].map(([action, label]) => (
+                  <button
+                    key={action}
+                    role="menuitem"
+                    onClick={() => void exportAction(action)}
+                    className="block w-full rounded-lg px-3 py-2 text-left text-sm text-ink-700 hover:bg-ink-50 dark:text-ink-100 dark:hover:bg-ink-700"
+                  >
+                    {label}
+                  </button>
+                ))}
+              </div>
+            )}
+          </div>
         </div>
       </header>
 

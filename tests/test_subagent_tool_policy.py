@@ -25,7 +25,7 @@ def test_attractions_policy_allows_rag_search_and_deep_research():
 
 
 def test_policy_matrix_is_explicit_for_all_domain_workers():
-    assert ToolPolicy.for_worker("transport").allowed_tools == {"transport_mcp", "search_mcp"}
+    assert ToolPolicy.for_worker("transport").allowed_tools == {"transport_mcp", "search_mcp", "rail_12306"}
     assert ToolPolicy.for_worker("hotel").allowed_tools == {
         "local_rag", "hotel_mcp", "search_mcp", "deep_research"
     }

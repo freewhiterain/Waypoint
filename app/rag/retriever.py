@@ -54,6 +54,7 @@ class HybridRetriever:
         """初始化 BM25 索引：section_title 命中的词会重复计入，获得更高权重。"""
         app_logger.info("初始化 BM25 索引...")
         tokenized_docs = [self._tokenize_document(doc) for doc in self.documents]
+        self._doc_token_sets = [set(tokens) for tokens in tokenized_docs]
         self.bm25 = BM25Okapi(tokenized_docs)
         app_logger.info("✅ BM25 索引初始化完成")
 
@@ -95,11 +96,12 @@ class HybridRetriever:
 
         # BM25 检索
         query_tokens = list(jieba.cut(query))
+        query_terms = {t.strip() for t in (*query_tokens, *expand_synonyms(query_tokens)) if t.strip()}
         bm25_scores = self._bm25_scores(query_tokens)
         bigram_bonus = self._bigram_scores(query_tokens)
         bm25_scores = [score + bigram_bonus[i] for i, score in enumerate(bm25_scores)]
         bm25_top_indices = sorted(
-            (i for i, score in enumerate(bm25_scores) if score > 0),
+            (i for i, score in enumerate(bm25_scores) if score > 0 or bool(query_terms & self._doc_token_sets[i])),
             key=lambda i: bm25_scores[i],
             reverse=True,
         )[:pool_size]
