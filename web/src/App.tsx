@@ -6,6 +6,7 @@ import { AuthScreen } from "@/components/AuthScreen";
 import { Sidebar } from "@/components/Sidebar";
 import { ChatView } from "@/components/ChatView";
 import { PlanPanel } from "@/components/PlanPanel";
+import { ShareView } from "@/components/ShareView";
 
 function Toast() {
   const toast = useChat((s) => s.toast);
@@ -30,10 +31,20 @@ function Toast() {
 export default function App() {
   const { token, activePlan, openPlan, loadConversations, notify } = useChat();
   const [sidebarOpen, setSidebarOpen] = useState(false);
+  const shareToken = new URLSearchParams(window.location.search).get("share");
 
   useEffect(() => {
-    if (token) loadConversations().catch((error) => notify((error as Error).message, true));
-  }, [token, loadConversations, notify]);
+    if (token && !shareToken) loadConversations().catch((error) => notify((error as Error).message, true));
+  }, [token, shareToken, loadConversations, notify]);
+
+  if (shareToken) {
+    return (
+      <>
+        <ShareView token={shareToken} />
+        <Toast />
+      </>
+    );
+  }
 
   if (!token) {
     return (

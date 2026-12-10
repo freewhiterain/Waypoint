@@ -3,23 +3,28 @@ import clsx from "clsx";
 import {
   BedDouble,
   Car,
+  Download,
   Clock,
-  Copy,
   Database,
   Feather,
   Footprints,
   ListOrdered,
   Map as MapIcon,
+  MapPin,
+  Navigation,
   RefreshCw,
+  Share2,
   Ticket,
   Wallet,
   X,
 } from "lucide-react";
 import type { TimeSlot, TravelPlanDraft, WorkerName } from "@/api/types";
+import { api } from "@/api/client";
 import { useChat } from "@/store/chat";
-import { DAY_COLORS } from "@/lib/places";
+import { DAY_COLORS, pointForTitle, pointIndex } from "@/lib/places";
 import { budgetStatus, estimateCost } from "@/lib/cost";
 import { PERIOD_LABELS, WORKER_LABELS, formatDate, money, splitNotes, weatherIcon } from "@/lib/format";
+import { amapNavUrl, buildGpx, buildIcs, buildKml, buildRoadbookHtml, downloadTextFile, printRoadbook } from "@/lib/export";
 
 const PlanMap = lazy(() => import("./PlanMap").then((m) => ({ default: m.PlanMap })));
 
@@ -35,7 +40,21 @@ const PERIOD_STYLES = {
 
 const isFree = (slot: TimeSlot) => slot.title.endsWith("自由活动") || slot.title.startsWith("自由安排");
 
-function Slot({ slot, first, onReplace }: { slot: TimeSlot; first: boolean; onReplace?: () => void }) {
+function Slot({
+  slot,
+  first,
+  destination,
+  point,
+  onReplace,
+  onLocate,
+}: {
+  slot: TimeSlot;
+  first: boolean;
+  destination: string;
+  point?: { lat: number; lng: number };
+  onReplace?: () => void;
+  onLocate?: () => void;
+}) {
   const cost = money(slot.estimated_cost);
   return (
     <li className="group relative pl-6">
@@ -53,14 +72,36 @@ function Slot({ slot, first, onReplace }: { slot: TimeSlot; first: boolean; onRe
         <div className="min-w-0 flex-1">
           <div className="flex items-start justify-between gap-2">
             <p className="font-medium leading-6">{slot.title}</p>
-            {onReplace && !isFree(slot) && (
-              <button
-                onClick={onReplace}
-                className="flex shrink-0 items-center gap-1 rounded-md px-1.5 py-0.5 text-xs text-ink-400 opacity-100 transition hover:bg-sun-50 hover:text-sun-700 sm:opacity-0 sm:group-hover:opacity-100 dark:hover:bg-sun-500/10"
-                title="不想去这里，换一个重新规划"
-              >
-                <RefreshCw className="h-3 w-3" /> 换掉
-              </button>
+            {!isFree(slot) && (
+              <div className="flex shrink-0 items-center gap-1">
+                <a
+                  href={amapNavUrl(slot.title, destination, point)}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="inline-flex items-center gap-1 rounded-md px-1.5 py-0.5 text-xs text-ink-400 transition hover:bg-sun-50 hover:text-sun-700 dark:hover:bg-sun-500/10"
+                  title="在高德地图中导航"
+                >
+                  <Navigation className="h-3 w-3" />导航
+                </a>
+                {onLocate && (
+                  <button
+                    onClick={onLocate}
+                    className="inline-flex items-center gap-1 rounded-md px-1.5 py-0.5 text-xs text-ink-400 transition hover:bg-sun-50 hover:text-sun-700 dark:hover:bg-sun-500/10"
+                    title="在地图中定位这处地点"
+                  >
+                    <MapPin className="h-3 w-3" />定位
+                  </button>
+                )}
+                {onReplace && (
+                  <button
+                    onClick={onReplace}
+                    className="inline-flex items-center gap-1 rounded-md px-1.5 py-0.5 text-xs text-ink-400 opacity-100 transition hover:bg-sun-50 hover:text-sun-700 sm:opacity-0 sm:group-hover:opacity-100 dark:hover:bg-sun-500/10"
+                    title="不想去这里，换一个重新规划"
+                  >
+                    <RefreshCw className="h-3 w-3" />换掉
+                  </button>
+                )}
+              </div>
             )}
           </div>
           <p className="mt-0.5 text-sm leading-6 text-ink-500 dark:text-ink-300">{slot.description}</p>
@@ -127,13 +168,16 @@ function CostCard({ plan }: { plan: TravelPlanDraft }) {
 function Timeline({
   plan,
   onFocus,
+  onFocusStop,
   onRevise,
 }: {
   plan: TravelPlanDraft;
   onFocus: (day: number) => void;
+  onFocusStop: (day: number, name: string) => void;
   onRevise?: (request: string) => void;
 }) {
   const hotel = splitNotes(plan.itinerary[0]?.notes || []).hotel;
+  const places = pointIndex(plan);
   return (
     <div className="space-y-4">
       <CostCard plan={plan} />
@@ -176,6 +220,9 @@ function Timeline({
                   key={`${slot.period}-${slot.title}`}
                   slot={slot}
                   first={index === 0}
+                  destination={plan.requirement.destination}
+                  point={pointForTitle(places, slot.title)}
+                  onLocate={!isFree(slot) ? () => onFocusStop(day.day, slot.title) : undefined}
                   onReplace={onRevise && (() => onRevise(`把${slot.title}换成别的`))}
                 />
               ))}
@@ -266,17 +313,61 @@ function toMarkdown(plan: TravelPlanDraft): string {
   return lines.join("\n");
 }
 
-export function PlanPanel({ plan, onClose }: { plan: TravelPlanDraft; onClose: () => void }) {
-  const { notify, send, busy } = useChat();
+export function PlanPanel({ plan, onClose, readOnly = false }: { plan: TravelPlanDraft; onClose?: () => void; readOnly?: boolean }) {
+  const { notify, send, busy, token, currentId } = useChat();
   // 一键修改：替用户发出修改请求，走对话理解 → 记下约束 → 确认后重新规划。
   const revise = (request: string) => {
     if (busy) return;
     send(request);
-    if (window.innerWidth < 1280) onClose();
+    if (window.innerWidth < 1280) onClose?.();
   };
   const [tab, setTab] = useState<Tab>("timeline");
   const [focusDay, setFocusDay] = useState<number | null>(null);
+  const [focusStop, setFocusStop] = useState<{ day: number; name: string } | null>(null);
+  const [exportOpen, setExportOpen] = useState(false);
+  const [sharing, setSharing] = useState(false);
   const req = plan.requirement;
+  const filename = req.destination.replace(/[\\/:*?"<>|\s]+/g, "-") || "waypoint";
+
+  const sharePlan = async () => {
+    if (sharing) return;
+    setSharing(true);
+    try {
+      const share = await api.createShare({
+        title: `${req.destination} · ${req.days} 天行程`,
+        plan,
+        conversation_id: currentId || undefined,
+      });
+      await navigator.clipboard.writeText(`${window.location.origin}${share.share_url}`);
+      notify("已复制只读分享链接");
+    } catch (error) {
+      notify((error as Error).message || "分享链接复制失败", true);
+    } finally {
+      setSharing(false);
+    }
+  };
+
+  const exportAction = async (action: string) => {
+    setExportOpen(false);
+    if (action === "markdown") {
+      try {
+        await navigator.clipboard.writeText(toMarkdown(plan));
+        notify("已复制行程");
+      } catch {
+        notify("复制失败", true);
+      }
+    } else if (action === "html") {
+      downloadTextFile(`${filename}-路书.html`, buildRoadbookHtml(plan), "text/html;charset=utf-8");
+    } else if (action === "print") {
+      printRoadbook(plan);
+    } else if (action === "ics") {
+      downloadTextFile(`${filename}.ics`, buildIcs(plan), "text/calendar;charset=utf-8");
+    } else if (action === "gpx") {
+      downloadTextFile(`${filename}.gpx`, buildGpx(plan), "application/gpx+xml;charset=utf-8");
+    } else if (action === "kml") {
+      downloadTextFile(`${filename}.kml`, buildKml(plan), "application/vnd.google-earth.kml+xml;charset=utf-8");
+    }
+  };
 
   const tabs: { id: Tab; label: string; icon: typeof MapIcon }[] = [
     { id: "timeline", label: "行程", icon: ListOrdered },
@@ -288,7 +379,7 @@ export function PlanPanel({ plan, onClose }: { plan: TravelPlanDraft; onClose: (
     <aside className="flex h-full w-full flex-col bg-[#fbfaf7] dark:bg-ink-900">
       <header className="flex items-start gap-3 border-b border-ink-100 px-5 py-4 dark:border-ink-800">
         <div className="min-w-0 flex-1">
-          <p className="text-xs uppercase tracking-widest text-sun-600 dark:text-sun-400">行程草稿</p>
+          <p className="text-xs uppercase tracking-widest text-sun-600 dark:text-sun-400">{readOnly ? "只读分享" : "行程草稿"}</p>
           <h2 className="mt-0.5 truncate font-display text-xl font-semibold">
             {req.destination} · {req.days} 天
           </h2>
@@ -297,23 +388,43 @@ export function PlanPanel({ plan, onClose }: { plan: TravelPlanDraft; onClose: (
             {req.styles.length ? ` · ${req.styles.join("、")}` : ""}
           </p>
         </div>
-        <button
-          className="btn-ghost h-9 w-9 p-0"
-          title="复制为 Markdown"
-          onClick={async () => {
-            try {
-              await navigator.clipboard.writeText(toMarkdown(plan));
-              notify("已复制行程");
-            } catch {
-              notify("复制失败", true);
-            }
-          }}
-        >
-          <Copy className="h-4 w-4" />
-        </button>
-        <button className="btn-ghost h-9 w-9 p-0" onClick={onClose} aria-label="关闭行程">
-          <X className="h-4 w-4" />
-        </button>
+        <div className="relative flex shrink-0 items-center gap-1">
+          {token && !readOnly && (
+            <button className="btn-ghost h-9 gap-1 px-2 text-xs" onClick={sharePlan} disabled={sharing} title="创建只读分享链接">
+              <Share2 className="h-4 w-4" />分享
+            </button>
+          )}
+          <button
+            className="btn-ghost h-9 gap-1 px-2 text-xs"
+            aria-expanded={exportOpen}
+            aria-haspopup="menu"
+            onClick={() => setExportOpen((open) => !open)}
+          >
+            <Download className="h-4 w-4" />导出
+          </button>
+          {exportOpen && (
+            <div role="menu" className="absolute right-0 top-full z-20 mt-2 w-52 overflow-hidden rounded-xl border border-ink-100 bg-white p-1 shadow-float dark:border-ink-700 dark:bg-ink-800">
+              {[
+                ["markdown", "复制 Markdown"],
+                ["html", "导出离线 HTML 路书"],
+                ["print", "打印 / 导出 PDF"],
+                ["ics", "导出日历 (.ics)"],
+                ["gpx", "导出 GPX 轨迹"],
+                ["kml", "导出 KML 轨迹"],
+              ].map(([action, label]) => (
+                <button
+                  key={action}
+                  role="menuitem"
+                  onClick={() => void exportAction(action)}
+                  className="block w-full rounded-lg px-3 py-2 text-left text-sm text-ink-700 hover:bg-ink-50 dark:text-ink-100 dark:hover:bg-ink-700"
+                >
+                  {label}
+                </button>
+              ))}
+            </div>
+          )}
+          {onClose && <button className="btn-ghost h-9 w-9 p-0" onClick={onClose} aria-label="关闭行程"><X className="h-4 w-4" /></button>}
+        </div>
       </header>
 
       <div className="flex gap-1 px-5 pt-3">
@@ -335,9 +446,15 @@ export function PlanPanel({ plan, onClose }: { plan: TravelPlanDraft; onClose: (
         {tab === "timeline" && (
           <Timeline
             plan={plan}
-            onRevise={revise}
+            onRevise={readOnly ? undefined : revise}
             onFocus={(day) => {
               setFocusDay(day);
+              setFocusStop(null);
+              setTab("map");
+            }}
+            onFocusStop={(day, name) => {
+              setFocusDay(day);
+              setFocusStop({ day, name });
               setTab("map");
             }}
           />
@@ -345,14 +462,14 @@ export function PlanPanel({ plan, onClose }: { plan: TravelPlanDraft; onClose: (
         {tab === "map" && (
           <div className="flex h-full min-h-[420px] flex-col gap-3">
             <div className="flex flex-wrap gap-1.5">
-              <button className={clsx("chip py-1 text-xs", focusDay === null && "chip-active")} onClick={() => setFocusDay(null)}>
+              <button className={clsx("chip py-1 text-xs", focusDay === null && "chip-active")} onClick={() => { setFocusDay(null); setFocusStop(null); }}>
                 全部
               </button>
               {plan.itinerary.map((day) => (
                 <button
                   key={day.day}
                   className={clsx("chip py-1 text-xs", focusDay === day.day && "chip-active")}
-                  onClick={() => setFocusDay(day.day)}
+                  onClick={() => { setFocusDay(day.day); setFocusStop(null); }}
                 >
                   <span className="h-2 w-2 rounded-full" style={{ background: DAY_COLORS[(day.day - 1) % DAY_COLORS.length] }} />第{day.day}天
                 </button>
@@ -360,7 +477,7 @@ export function PlanPanel({ plan, onClose }: { plan: TravelPlanDraft; onClose: (
             </div>
             <div className="min-h-0 flex-1">
               <Suspense fallback={<div className="skeleton h-full w-full rounded-2xl" />}>
-                <PlanMap plan={plan} focusDay={focusDay} />
+                <PlanMap plan={plan} focusDay={focusDay} focusStop={focusStop} />
               </Suspense>
             </div>
           </div>

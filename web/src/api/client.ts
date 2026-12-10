@@ -1,4 +1,4 @@
-import type { Conversation, HistoryMessage, StreamEvent, User } from "./types";
+import type { Conversation, HistoryMessage, StreamEvent, TravelPlanDraft, User } from "./types";
 
 const TOKEN_KEY = "waypoint.token";
 const USER_KEY = "waypoint.user";
@@ -87,8 +87,37 @@ export interface MapTileConfig {
   subdomains: string[];
 }
 
+export interface MapRoutePoint {
+  lat: number;
+  lng: number;
+}
+
+export interface MapRouteResult {
+  polyline: [number, number][];
+  source: "amap" | "straight";
+}
+
+export interface TripShare {
+  token: string;
+  title: string;
+  plan: TravelPlanDraft;
+  created_at: string;
+}
+
+export interface CreatedTripShare {
+  token: string;
+  share_url: string;
+  created_at: string;
+}
+
 export const api = {
   mapTiles: () => request<MapTileConfig>("GET", "/api/v1/map/tiles"),
+  mapRoute: (points: MapRoutePoint[], mode: "driving" | "walking" = "driving") =>
+    request<MapRouteResult>("POST", "/api/v1/map/route", { points, mode }),
+  createShare: (data: { title: string; plan: TravelPlanDraft; conversation_id?: string | null }) =>
+    request<CreatedTripShare>("POST", "/api/v1/shares", data),
+  getShare: (token: string) => request<TripShare>("GET", `/api/v1/shares/${encodeURIComponent(token)}`),
+  deleteShare: (token: string) => request<{ message: string }>("DELETE", `/api/v1/shares/${encodeURIComponent(token)}`),
   login: (username: string, password: string) =>
     request<TokenResponse>("POST", "/api/v1/users/login", { username, password }),
   register: (username: string, email: string, password: string) =>

@@ -2,7 +2,6 @@
 FastAPI 应用入口
 """
 from contextlib import asynccontextmanager
-from html import escape
 from pathlib import Path
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
@@ -12,7 +11,7 @@ from app.agents.factory import create_planning_registry
 from app.config import settings
 from app.governance.drafts import PostgresDraftRepository
 from app.utils.logger import app_logger
-from app.api.v1 import conversations, chat, health, planning, tools, users
+from app.api.v1 import conversations, chat, health, maps, planning, shares, tools, users
 
 
 @asynccontextmanager
@@ -122,16 +121,8 @@ app.include_router(conversations.router, prefix="/api/v1")
 app.include_router(chat.router, prefix="/api/v1")
 app.include_router(tools.router, prefix="/api/v1")
 app.include_router(planning.router, prefix="/api/v1")
-
-
-@app.get("/api/v1/map/tiles", tags=["地图"])
-async def map_tiles():
-    """Leaflet 底图的公开配置。署名以纯文本填写，Leaflet 按 HTML 渲染。"""
-    return {
-        "url": settings.map_tile_url,
-        "attribution": escape(settings.map_tile_attribution),
-        "subdomains": [s.strip() for s in settings.map_tile_subdomains.split(",") if s.strip()],
-    }
+app.include_router(shares.router, prefix="/api/v1")
+app.include_router(maps.router, prefix="/api/v1")
 
 
 @app.get("/", include_in_schema=False)
