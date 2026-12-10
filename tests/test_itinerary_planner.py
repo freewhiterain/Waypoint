@@ -341,10 +341,37 @@ async def test_two_names_for_one_spot_are_not_both_scheduled():
 
 
 def test_a_relaxed_pace_style_makes_every_day_light():
-    from app.agents.itinerary.rules import day_capacities
+    from app.agents.itinerary.rules import day_capacities, wants_lunch
 
     assert day_capacities(requirement(days=3, styles=["适合老人", "节奏轻松"])) == [1, 1, 1]
     assert day_capacities(requirement(days=2, styles=["美食"])) == [2, 2]
+    assert day_capacities(requirement(days=2, styles=["慢游"])) == [1, 1]
+    assert day_capacities(requirement(days=2, styles=["银发"])) == [1, 1]
+    assert wants_lunch(requirement(days=1, styles=["吃货"]))
+
+
+def test_special_forces_style_schedules_three_attractions_on_a_normal_day():
+    from app.agents.itinerary.rules import day_capacities
+
+    requirement_for_trip = requirement(days=1, styles=["特种兵"])
+    itinerary, _ = schedule_by_rules(requirement_for_trip, chengdu_results(LEGS))
+
+    attractions = [slot for slot in itinerary[0].slots if slot.period in {"morning", "afternoon", "late_afternoon"}]
+    assert day_capacities(requirement_for_trip) == [3]
+    assert len(attractions) == 3
+    assert [slot.period for slot in attractions] == ["morning", "afternoon", "late_afternoon"]
+
+
+def test_family_style_scores_museums_and_parks_above_generic_candidates():
+    from app.agents.itinerary.rules import _keyword_score
+
+    wanted = requirement(days=1, styles=["亲子"])
+    museum = option("儿童博物馆", "attractions", type="博物馆")
+    park = option("亲子公园", "attractions", type="公园")
+    generic = option("普通街区", "attractions", type="商业街区")
+
+    assert _keyword_score(museum, wanted) > _keyword_score(generic, wanted)
+    assert _keyword_score(park, wanted) > _keyword_score(generic, wanted)
 
 
 def _night_results():

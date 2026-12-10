@@ -47,7 +47,7 @@ def _extract_visited_attractions(content: dict[str, Any]) -> list[str]:
     for day in content.get("itinerary", []) or []:
         for slot in day.get("slots", []) or []:
             title = str(slot.get("title") or "").strip()
-            if slot.get("period") not in ("morning", "afternoon") or not title:
+            if slot.get("period") not in ("morning", "afternoon", "late_afternoon") or not title:
                 continue
             if any(marker in title for marker in _PLACEHOLDER_TITLES):
                 continue

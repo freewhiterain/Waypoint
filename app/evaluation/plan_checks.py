@@ -47,7 +47,7 @@ _WINDOW = re.compile(r"(\d{1,2}):(\d{2})\s*[-–~至]\s*(\d{1,2}):(\d{2})")
 _ASIDE = re.compile(r"（[^）]*）|\([^)]*\)")
 _STATED_PRICE = re.compile(r"(?:门票|人均)\s*(\d+(?:\.\d+)?)\s*元")
 _PLACEHOLDER_PREFIXES = ("自由", )
-_SIGHT_PERIODS = ("morning", "afternoon")
+_SIGHT_PERIODS = ("morning", "afternoon", "late_afternoon")
 _MEAL_PERIODS = ("lunch", "evening")
 # 评测比排程宽一点：排程超过 45 分钟就换，评测只抓一小时以上明显不合理的。
 _MAX_MEAL_HOP_MINUTES = 60

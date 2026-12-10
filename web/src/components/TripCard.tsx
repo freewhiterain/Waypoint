@@ -12,6 +12,8 @@ const FIELD_META: Record<keyof TripValues, { label: string; icon: typeof MapPin;
   days: { label: "天数", icon: Clock3, question: "玩几天？" },
 };
 
+const STYLE_PRESETS = ["特种兵", "标准", "慢游", "吃货", "亲子", "银发"] as const;
+
 /**
  * 规划表单：只问后端没能从对话里确定的槽位；三项都齐时直接给出确认。
  * 提交后卡片收起成一行摘要。
@@ -22,6 +24,7 @@ export function TripCard({ messageId, trip, interactive }: { messageId: string; 
   const [editing, setEditing] = useState(trip.askFields.length > 0);
   const [touched, setTouched] = useState(false);
   const [notes, setNotes] = useState("");
+  const [travelStyle, setTravelStyle] = useState<(typeof STYLE_PRESETS)[number]>("标准");
 
   useEffect(() => setValues(trip.values), [trip.values]);
 
@@ -61,7 +64,7 @@ export function TripCard({ messageId, trip, interactive }: { messageId: string; 
       setEditing(true);
       return;
     }
-    submitTrip(messageId, values, notes);
+    submitTrip(messageId, values, [notes.trim(), `出行风格：${travelStyle}`].filter(Boolean).join("\n"));
   }
 
   return (
@@ -212,12 +215,26 @@ export function TripCard({ messageId, trip, interactive }: { messageId: string; 
         )}
 
         <div>
+          <div className="mb-2 flex flex-wrap items-center gap-1.5">
+            <span className="mr-1 text-xs text-ink-400">出行风格</span>
+            {STYLE_PRESETS.map((style) => (
+              <button
+                key={style}
+                type="button"
+                aria-pressed={travelStyle === style}
+                className={clsx("chip px-2.5 py-1 text-xs", travelStyle === style && "chip-active")}
+                onClick={() => setTravelStyle(style)}
+              >
+                {style}
+              </button>
+            ))}
+          </div>
           <p className="mb-2 text-sm font-medium">
             还有什么要求？<span className="ml-1 text-xs font-normal text-ink-400">可选</span>
           </p>
           <textarea
             rows={2}
-            maxLength={300}
+            maxLength={290}
             className="input w-full resize-none py-2 text-sm"
             placeholder="想去的地方、忌口、节奏……比如：洪崖洞必去，不吃辣，带老人别太累"
             value={notes}

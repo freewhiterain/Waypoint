@@ -1,8 +1,10 @@
 """任务、事件、审批、偏好和正式行程 API。"""
 
-from uuid import uuid4
+from uuid import UUID, uuid4
+from typing import Any, Literal
 
 from fastapi import APIRouter, Depends, HTTPException, Request, status
+from pydantic import BaseModel, Field
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -27,9 +29,23 @@ from app.models.base import get_db
 from app.models.conversation import Conversation
 from app.schemas.governance import ApprovalDecisionRequest, ItinerarySaveRequest, PreferenceProposalRequest
 from app.schemas.planning import TravelRequirement
+from app.schemas.planning import TravelPlanDraft
+from app.services.plan_editor import generate_variant_plan, mutate_plan
 from app.utils.logger import app_logger
 
 router = APIRouter(tags=["旅行规划任务"])
+
+
+class PlanMutationRequest(BaseModel):
+    plan: TravelPlanDraft
+    action: str = Field(min_length=1, max_length=40)
+    payload: dict[str, Any] = Field(default_factory=dict)
+    conversation_id: str | None = None
+
+
+class PlanVariantRequest(BaseModel):
+    plan: TravelPlanDraft
+    mode: Literal["budget", "relaxed"]
 
 
 async def run_travel_planning(*args, **kwargs):
@@ -116,6 +132,41 @@ async def get_trip_draft(
     if record is None:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="draft not found")
     return record.model_dump(mode="json")
+
+
+@router.post("/drafts/mutate")
+async def edit_trip_draft(
+    data: PlanMutationRequest,
+    user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+):
+    try:
+        updated = mutate_plan(data.plan, data.action, data.payload)
+    except ValueError as exc:
+        raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail=str(exc)) from exc
+    if data.conversation_id:
+        try:
+            conversation_id = UUID(data.conversation_id)
+            result = await db.execute(
+                select(Conversation)
+                .where(Conversation.id == conversation_id)
+                .where(Conversation.user_id == user.id)
+            )
+        except (ValueError, TypeError) as exc:
+            raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail="invalid conversation_id") from exc
+        if result.scalar_one_or_none() is None:
+            raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="conversation not found")
+        await save_trip_draft(PostgresDraftRepository(), str(user.id), str(conversation_id), updated)
+    return updated.model_dump(mode="json")
+
+
+@router.post("/drafts/variant")
+async def create_plan_variant(data: PlanVariantRequest, _user: User = Depends(get_current_user)):
+    try:
+        variant = generate_variant_plan(data.plan, data.mode)
+    except ValueError as exc:
+        raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail=str(exc)) from exc
+    return {"variant": variant.model_dump(mode="json"), "label": "省钱版" if data.mode == "budget" else "轻松版"}
 
 
 @router.get("/tasks/{task_id}/events")

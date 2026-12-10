@@ -139,7 +139,7 @@ class WorkerResult(BaseModel):
 
 
 class TimeSlot(BaseModel):
-    period: Literal["morning", "lunch", "afternoon", "evening", "night"]
+    period: Literal["morning", "lunch", "afternoon", "late_afternoon", "evening", "night"]
     title: str
     description: str = ""
     location: str | None = None

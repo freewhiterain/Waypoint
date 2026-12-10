@@ -41,7 +41,7 @@ def check_itinerary(requirement: TravelRequirement, results: list[WorkerResult],
             if window is None or limits is None:
                 continue
             latest_open, earliest_close = limits
-            label = "上午" if slot.period == "morning" else "下午"
+            label = {"morning": "上午", "afternoon": "下午", "late_afternoon": "傍晚"}.get(slot.period, "下午")
             if latest_open is not None and window[0] > latest_open:
                 violations.append(Violation(code="opening_hours",
                                             message=f"第{day.day}天{label}的{slot.title}开门太晚（{slot.opening_window}）。"))
@@ -55,7 +55,7 @@ def check_itinerary(requirement: TravelRequirement, results: list[WorkerResult],
             continue
         # 没有真实耗时的路段按坐标估算：防止把相隔几十公里的景点排进同一天。
         # 只看景点之间；去郊外玩一天再回城里吃晚饭是正常安排，不算违规。
-        visited = [slot for slot in day.slots if slot.period in ("morning", "afternoon") and slot.title in ids_by_name]
+        visited = [slot for slot in day.slots if slot.period in ("morning", "afternoon", "late_afternoon") and slot.title in ids_by_name]
         stops = [ids_by_name[slot.title] for slot in visited]
         estimated = sum(costs.known(first, second) or 0 for first, second in zip(stops, stops[1:]))
         if estimated > MAX_DAILY_TRAVEL_MINUTES:
@@ -142,7 +142,7 @@ def trim_to_budget(
         return _open_during(option, _LUNCH_WINDOW if period == "lunch" else _DINNER_WINDOW)
 
     swap(("lunch", "evening"), "food", meal_fits, MAX_DINNER_MINUTES)
-    swap(("morning", "afternoon"), "attractions", lambda option, period: ordinary(option) and _fits(option, period),
+    swap(("morning", "afternoon", "late_afternoon"), "attractions", lambda option, period: ordinary(option) and _fits(option, period),
          MAX_HOP_MINUTES)
     return days
 
@@ -171,7 +171,7 @@ def drop_outlying_sights(
             continue
         outlay = {}
         for index, slot in enumerate(day.slots):
-            if slot.period not in ("morning", "afternoon") or slot.title not in by_name:
+            if slot.period not in ("morning", "afternoon", "late_afternoon") or slot.title not in by_name:
                 continue
             if named_by(slot.title, requirement.must_visit):
                 continue

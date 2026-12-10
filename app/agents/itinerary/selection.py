@@ -9,8 +9,8 @@ from app.places.catalog import named_by
 from app.schemas.planning import CandidateOption, TravelRequirement, WorkerResult
 from app.utils.logger import app_logger
 from app.agents.itinerary.rules import (
-    ATTRACTIONS_PER_DAY,
     _candidates,
+    default_attractions_per_day,
     day_capacities,
     HOTEL_DETOUR_MINUTES,
     _keyword_score,
@@ -57,7 +57,7 @@ async def select_places_with_llm(
             "role": "system",
             "content": (
                 "你是行程选点助手，以 JSON 格式输出。只能从给定候选里按 id 选择，不得新增地点。"
-                f"每天最多 {ATTRACTIONS_PER_DAY} 个景点、1 顿晚餐；景点总数不超过 {sum(day_capacities(requirement))} 个。"
+                f"普通日每天最多 {default_attractions_per_day(requirement)} 个景点、1 顿晚餐；景点总数不超过 {sum(day_capacities(requirement))} 个。"
                 + _relaxed_hint(requirement)
                 + "按用户偏好和人数取舍；天气显示下雨的日期，室内景点可用 preferred_day 指定到那天。"
                 "选一个落脚酒店（hotel_id），尽量靠近所选景点。顺序和分天由后续算法决定，不需要你排。"

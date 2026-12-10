@@ -328,6 +328,23 @@ describe("selectConversation: rebuilding history", () => {
     });
   });
 
+  it("updates the active plan and the newest plan message together", () => {
+    const edited = plan([day(1, [slot("morning", "锦里", 35)])]);
+    useChat.setState({
+      activePlan: concretePlan,
+      messages: [
+        { id: "old-plan", role: "assistant", content: "旧版", activities: [], plan: concretePlan },
+        { id: "latest-plan", role: "assistant", content: "当前版", activities: [], plan: concretePlan },
+      ],
+    });
+
+    useChat.getState().updateActivePlan(edited);
+
+    expect(useChat.getState().activePlan).toEqual(edited);
+    expect(useChat.getState().messages[0].plan).toEqual(concretePlan);
+    expect(useChat.getState().messages[1].plan).toEqual(edited);
+  });
+
   it("aborts the current stream and clears transient state on logout", async () => {
     let resolvePost!: (response: Response) => void;
     let signal: AbortSignal | null | undefined;

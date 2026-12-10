@@ -8,7 +8,8 @@ type Coordinates = { lat: number; lng: number };
 const SLOT_TIMES: Record<TimeSlot["period"], [string, string]> = {
   morning: ["090000", "120000"],
   lunch: ["120000", "133000"],
-  afternoon: ["140000", "173000"],
+  afternoon: ["140000", "163000"],
+  late_afternoon: ["163000", "180000"],
   evening: ["180000", "200000"],
   night: ["200000", "213000"],
 };

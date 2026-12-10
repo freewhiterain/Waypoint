@@ -3,15 +3,22 @@
 from typing import Literal
 
 import httpx
-from fastapi import APIRouter
+from fastapi import APIRouter, Depends, Query
 from pydantic import BaseModel, Field
 
+from app.api.dependencies import get_current_user
 from app.config import settings
 from app.mcp_core.reliability import ExternalServiceError, ResilientExecutor
+from app.models.user import User
+from app.places.catalog import PlaceCatalog, get_place_catalog, normalize_city, straight_line_km
 
 
 router = APIRouter(prefix="/map", tags=["地图"])
 route_executor = ResilientExecutor(
+    timeout_seconds=settings.external_timeout_seconds,
+    max_retries=settings.external_max_retries,
+)
+nearby_executor = ResilientExecutor(
     timeout_seconds=settings.external_timeout_seconds,
     max_retries=settings.external_max_retries,
 )
@@ -101,3 +108,113 @@ async def map_route(data: MapRouteRequest):
     except Exception:
         # A route geometry is an enhancement; the map remains usable offline or on provider failures.
         return {"polyline": straight, "source": "straight"}
+
+
+def _nearby_item(name: str, address: str, lat: float, lng: float, distance_m: int, category: str) -> dict:
+    return {
+        "name": name,
+        "address": address,
+        "lat": lat,
+        "lng": lng,
+        "distance_m": distance_m,
+        "category": category,
+    }
+
+
+async def _request_amap_nearby(lat: float, lng: float, keyword: str, city: str, radius: int) -> list[dict]:
+    params = {
+        "key": settings.amap_api_key,
+        "location": f"{lng},{lat}",
+        "keywords": keyword,
+        "radius": radius,
+        "offset": 8,
+        "page": 1,
+        "extensions": "all",
+        "output": "JSON",
+    }
+    if city:
+        params.update(city=city, citylimit="true")
+    async with httpx.AsyncClient(timeout=settings.external_timeout_seconds, trust_env=False) as client:
+        response = await client.get("https://restapi.amap.com/v3/place/around", params=params)
+        response.raise_for_status()
+        data = response.json()
+    if data.get("status") != "1":
+        raise ExternalServiceError(f"高德周边搜索失败：{data.get('info', '未知错误')}")
+    items = []
+    for poi in data.get("pois") or []:
+        try:
+            poi_lng, poi_lat = (float(value) for value in str(poi.get("location", "")).split(",", 1))
+        except (TypeError, ValueError):
+            continue
+        distance = poi.get("distance")
+        distance_m = int(float(distance)) if distance not in (None, "") else round(straight_line_km((lat, lng), (poi_lat, poi_lng)) * 1000)
+        if distance_m > radius:
+            continue
+        items.append(_nearby_item(
+            str(poi.get("name") or ""),
+            str(poi.get("address") or ""),
+            poi_lat,
+            poi_lng,
+            distance_m,
+            str(poi.get("type") or ""),
+        ))
+    return sorted(items, key=lambda item: item["distance_m"])[:8]
+
+
+def _catalog_nearby(catalog: PlaceCatalog, lat: float, lng: float, keyword: str, city: str, radius: int) -> list[dict]:
+    query = keyword.strip().casefold()
+    if not city or normalize_city(city) not in {normalize_city(item) for item in catalog.cities()}:
+        return []
+    category_aliases = {
+        "餐厅": "food", "美食": "food", "餐饮": "food", "restaurant": "food",
+        "景点": "attractions", "景区": "attractions", "attraction": "attractions",
+        "住宿": "hotel", "酒店": "hotel", "hotel": "hotel",
+    }
+    wanted_category = category_aliases.get(query)
+    items = []
+    for category in ("attractions", "food", "hotel"):
+        if wanted_category and category != wanted_category:
+            continue
+        for record in catalog.places(city, category):
+            if record.latitude is None or record.longitude is None:
+                continue
+            text = f"{record.name} {record.type} {record.recommended_food}".casefold()
+            if query and not wanted_category and query not in text:
+                continue
+            distance = round(straight_line_km((lat, lng), (record.latitude, record.longitude)) * 1000)
+            if distance > radius:
+                continue
+            items.append((distance, record.rank, _nearby_item(
+                record.name,
+                city,
+                record.latitude,
+                record.longitude,
+                distance,
+                record.type or category,
+            )))
+    items.sort(key=lambda item: (item[0], item[1], item[2]["name"]))
+    return [item[2] for item in items[:8]]
+
+
+@router.get("/nearby")
+async def map_nearby(
+    lat: float = Query(ge=-90, le=90),
+    lng: float = Query(ge=-180, le=180),
+    keyword: str = Query(min_length=1, max_length=80),
+    city: str = Query(default="", max_length=80),
+    radius: int = Query(default=1000, ge=1, le=50000),
+    _user: User = Depends(get_current_user),
+):
+    if settings.enable_external_tools and settings.amap_api_key:
+        cache_key = f"amap:nearby:{lat:.6f}:{lng:.6f}:{keyword.strip()}:{city.strip()}:{radius}"
+        try:
+            places = await nearby_executor.execute(
+                cache_key,
+                lambda: _request_amap_nearby(lat, lng, keyword.strip(), city.strip(), radius),
+                ttl_seconds=6 * 60 * 60,
+            )
+            if places:
+                return places[:8]
+        except Exception:
+            pass
+    return _catalog_nearby(get_place_catalog(), lat, lng, keyword, city, radius)

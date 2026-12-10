@@ -19,6 +19,7 @@ SELECTION_ATTEMPTS = 2
 
 
 ATTRACTIONS_PER_DAY = 2
+SPECIAL_FORCES_ATTRACTIONS_PER_DAY = 3
 
 
 MAX_DAILY_TRAVEL_MINUTES = 180
@@ -38,7 +39,11 @@ _OPENING_PATTERN = re.compile(r"(\d{1,2}):(\d{2})\s*[-~至到]\s*(\d{1,2}):(\d{2
 FALLBACK_REASON_PREFIX = "itinerary_selection_fallback_reason:"
 
 
-SIGHT_PERIOD_WINDOWS = {"morning": (11 * 60, 11 * 60 + 30), "afternoon": (15 * 60, 15 * 60)}
+SIGHT_PERIOD_WINDOWS = {
+    "morning": (11 * 60, 11 * 60 + 30),
+    "afternoon": (15 * 60, 15 * 60),
+    "late_afternoon": (16 * 60, 16 * 60 + 30),
+}
 
 
 # 用户表达了对吃的兴趣时，每天在上午景点附近加一顿午餐（默认只排晚餐）。
@@ -215,7 +220,7 @@ def _relaxed_hint(requirement: TravelRequirement) -> str:
 
 # 用户说"别太累""老人腿脚不好""慢节奏"但没指定哪天时，模型会把它记成风格标签而不是 relaxed_days。
 # 只是"带爸妈""和父母"不算：每天只排一个景点、下午整段空着，评审和用户都嫌太空（选点时另外偏向平缓的地方）。
-_RELAXED_STYLE_WORDS = ("轻松", "悠闲", "休闲", "慢", "不累", "别太累", "赶", "腿脚", "年纪大", "行动不便")
+_RELAXED_STYLE_WORDS = ("轻松", "悠闲", "休闲", "慢", "慢游", "银发", "不累", "别太累", "赶", "腿脚", "年纪大", "行动不便")
 _ELDER_WORDS = ("老人", "长辈", "父母", "爸妈", "爷爷", "奶奶", "外公", "外婆")
 
 
@@ -224,12 +229,20 @@ def _wants_relaxed_trip(requirement: TravelRequirement) -> bool:
     return any(word in text for word in _RELAXED_STYLE_WORDS)
 
 
+def default_attractions_per_day(requirement: TravelRequirement) -> int:
+    """按旅行风格返回普通日的景点容量。"""
+    if any("特种兵" in item for item in [*requirement.styles, *requirement.special_needs]):
+        return SPECIAL_FORCES_ATTRACTIONS_PER_DAY
+    return ATTRACTIONS_PER_DAY
+
+
 def day_capacities(requirement: TravelRequirement) -> list[int]:
-    """每天最多几个景点：用户要求轻松的那几天只排 1 个；整趟要轻松时每天都只排 1 个。"""
+    """每天最多几个景点；轻松风格优先于特种兵风格。"""
     if _wants_relaxed_trip(requirement):
         return [1] * requirement.days
     relaxed = set(requirement.relaxed_days)
-    return [1 if day in relaxed else ATTRACTIONS_PER_DAY for day in range(1, requirement.days + 1)]
+    capacity = default_attractions_per_day(requirement)
+    return [1 if day in relaxed else capacity for day in range(1, requirement.days + 1)]
 
 
 WEATHER_NOTE_PREFIX = "天气："
@@ -242,9 +255,13 @@ TRANSPORT_NOTE_PREFIX = "交通："
 
 
 def _keyword_score(option: CandidateOption, requirement: TravelRequirement) -> int:
-    text = f"{option.name}{option.description}"
+    text = f"{option.name}{option.description}{option.attributes.get('type') or ''}"
     keywords = [*requirement.styles, *requirement.food_preferences]
-    return sum(1 for keyword in keywords if keyword and keyword in text)
+    score = sum(1 for keyword in keywords if keyword and keyword in text)
+    if any("亲子" in style for style in requirement.styles):
+        family_keywords = ("亲子", "儿童", "家庭", "博物馆", "博物院", "公园", "游乐场", "游乐园", "科技馆", "水族馆")
+        score += sum(1 for keyword in family_keywords if keyword in text)
+    return score
 
 
 _GENERIC_SUFFIXES = ("风景名胜区", "风景区", "旅游区", "景区", "公园", "博物院", "博物馆", "寺", "古镇")

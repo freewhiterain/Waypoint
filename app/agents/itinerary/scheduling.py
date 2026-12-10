@@ -9,6 +9,7 @@ from app.schemas.planning import CandidateOption, ItineraryDay, TimeSlot, Travel
 from app.agents.itinerary.rules import (
     outskirts_area,
     ATTRACTIONS_PER_DAY,
+    default_attractions_per_day,
     _avoided,
     _base_name,
     _candidates,
@@ -362,6 +363,7 @@ def build_itinerary(
     options = {option.id: option for worker in ("attractions", "food") for option in _options(results, worker)}
     preferred = {item.id: item.preferred_day for item in selection.attractions if item.preferred_day}
     capacities = day_capacities(requirement)
+    normal_capacity = default_attractions_per_day(requirement)
     # 用户要求的容量（轻松的天只排 1 个），下面给远郊/乐园改 capacities 时以它为准
     requested = list(capacities)
     remote = outskirts(results)
@@ -389,8 +391,8 @@ def build_itinerary(
                              or (area is not None and outskirts_area(options[other].name) == area))
                          and _arrangeable([other, item.id], options)), None)
             # 那天要求轻松时不并进去：轻松的天只排一个景点，远郊挨着也一样，另找一天
-            if near is not None and requested[near - 1] >= ATTRACTIONS_PER_DAY:
-                if capacities[near - 1] >= ATTRACTIONS_PER_DAY:
+            if near is not None and requested[near - 1] >= normal_capacity:
+                if capacities[near - 1] >= normal_capacity:
                     continue
                 preferred[item.id] = near
                 capacities[near - 1] += 1
@@ -481,7 +483,9 @@ def build_itinerary(
         previous = selection.hotel_id
         periods = _assign_periods([options[place_id] for place_id in place_ids])
         whole_day = len(place_ids) == 1 and whole(options[place_ids[0]])
-        for period in ("morning", "afternoon"):
+        for period in ("morning", "afternoon", "late_afternoon"):
+            if period == "late_afternoon" and period not in periods:
+                continue
             option = periods.get(period)
             if whole_day:
                 if option is not None:
@@ -505,7 +509,7 @@ def build_itinerary(
             elif period == "morning":
                 slots.append(TimeSlot(period="morning", title="自由活动",
                                       description="当天的景点开门较晚，安排在下午；上午可以自由安排。"))
-            elif capacities[index] < ATTRACTIONS_PER_DAY:
+            elif period == "afternoon" and capacities[index] < normal_capacity:
                 slots.append(TimeSlot(period="afternoon", title="自由活动",
                                       description="这天安排得轻松些，下午留给休息或在周边随意逛逛。"))
             else:
@@ -664,6 +668,9 @@ def ensure_wanted_food(
 
 def _assign_periods(places: list[CandidateOption]) -> dict[str, CandidateOption]:
     """按路程排好顺序的当天景点 → 上午 / 下午。开放时间对不上时调换，或者把唯一的景点放到下午。"""
+    if len(places) >= 3:
+        first, second, third = places[:3]
+        return {"morning": first, "afternoon": second, "late_afternoon": third}
     if len(places) >= 2:
         first, second = places[0], places[1]
         if not (_fits(first, "morning") and _fits(second, "afternoon")) and _fits(second, "morning") and _fits(first, "afternoon"):

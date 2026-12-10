@@ -91,6 +91,7 @@ interface State {
   submitTrip(messageId: string, values: TripValues, notes?: string): Promise<void>;
   recommendDestination(messageId: string, values: TripValues): Promise<void>;
   openPlan(plan: TravelPlanDraft | null): void;
+  updateActivePlan(plan: TravelPlanDraft): void;
   notify(text: string, error?: boolean): void;
 }
 
@@ -496,6 +497,18 @@ export const useChat = create<State>((set, get) => {
 
     openPlan(plan) {
       set({ activePlan: plan });
+    },
+
+    updateActivePlan(plan) {
+      set((state) => {
+        const messages = [...state.messages];
+        for (let index = messages.length - 1; index >= 0; index -= 1) {
+          if (!messages[index].plan) continue;
+          messages[index] = { ...messages[index], plan };
+          break;
+        }
+        return { activePlan: plan, messages };
+      });
     },
 
     notify(text, error = false) {

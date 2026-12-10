@@ -97,6 +97,20 @@ export interface MapRouteResult {
   source: "amap" | "straight";
 }
 
+export interface MapNearbyPlace {
+  name: string;
+  address: string;
+  lat: number;
+  lng: number;
+  distance_m: number;
+  category: string;
+}
+
+export interface PlanVariantResult {
+  variant: TravelPlanDraft;
+  label: string;
+}
+
 export interface TripShare {
   token: string;
   title: string;
@@ -114,6 +128,14 @@ export const api = {
   mapTiles: () => request<MapTileConfig>("GET", "/api/v1/map/tiles"),
   mapRoute: (points: MapRoutePoint[], mode: "driving" | "walking" = "driving") =>
     request<MapRouteResult>("POST", "/api/v1/map/route", { points, mode }),
+  mapNearby: (lat: number, lng: number, keyword: string, city: string, radius = 1000) => {
+    const params = new URLSearchParams({ lat: String(lat), lng: String(lng), keyword, city, radius: String(radius) });
+    return request<MapNearbyPlace[]>("GET", `/api/v1/map/nearby?${params.toString()}`);
+  },
+  mutatePlan: (plan: TravelPlanDraft, action: string, payload: Record<string, unknown>, conversation_id?: string | null) =>
+    request<TravelPlanDraft>("POST", "/api/v1/drafts/mutate", { plan, action, payload, conversation_id }),
+  planVariant: (plan: TravelPlanDraft, mode: "budget" | "relaxed") =>
+    request<PlanVariantResult>("POST", "/api/v1/drafts/variant", { plan, mode }),
   createShare: (data: { title: string; plan: TravelPlanDraft; conversation_id?: string | null }) =>
     request<CreatedTripShare>("POST", "/api/v1/shares", data),
   getShare: (token: string) => request<TripShare>("GET", `/api/v1/shares/${encodeURIComponent(token)}`),
