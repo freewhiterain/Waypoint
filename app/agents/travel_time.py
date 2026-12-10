@@ -123,9 +123,15 @@ class StraightLineProvider:
 class TravelTimeService:
     def __init__(self, providers: Iterable[TravelTimeProvider]):
         self.providers = list(providers)
+        self.resolved_coordinates: dict[str, tuple[float, float]] = {}
 
     async def compute(self, city: str, places: Sequence[Place]) -> list[TravelLeg]:
         """返回所有地点两两之间的交通段（无向，每对只算一次）。"""
+        self.resolved_coordinates = {
+            place.id: (place.latitude, place.longitude)
+            for place in places
+            if place.latitude is not None and place.longitude is not None
+        }
         remaining = list(combinations(places, 2))
         legs: list[TravelLeg] = []
         for provider in self.providers:
@@ -136,6 +142,7 @@ class TravelTimeService:
             except Exception:
                 # 某个数据源挂了不影响整体，剩下的地点对交给后面的 provider。
                 continue
+            self.resolved_coordinates.update(getattr(provider, "resolved_coordinates", {}))
             answered_keys = {frozenset((leg.from_id, leg.to_id)) for leg in answered}
             legs.extend(answered)
             remaining = [

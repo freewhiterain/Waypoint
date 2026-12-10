@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-from datetime import date
 from typing import Any
 
 from app.agents.factory import create_planning_registry
@@ -11,6 +10,7 @@ from app.schemas.research import SubagentResponse
 from app.schemas.tools import AgentToolCall, AgentToolName, AgentToolResult
 from app.utils.callables import supported_kwargs
 from app.utils.logger import app_logger
+from app.utils.time import shanghai_today
 
 
 TOOL_WORKERS: dict[AgentToolName, TaskType] = {
@@ -25,6 +25,7 @@ _UNKNOWN_TOOL_ANSWER = "这个研究工具不存在，请换一个具体的研�
 _EXECUTION_FAILED_ANSWER = "这次研究没有完成，请稍后再试。"
 _NO_EVIDENCE_ANSWER = "没有查到可以支撑结论的资料，暂时无法给出这个方向的研究结果。"
 _MAX_LINES = 5
+_MAX_WEATHER_LINES = 16
 
 
 class AgentToolRegistry:
@@ -54,7 +55,7 @@ class AgentToolRegistry:
         )
         requirement = TravelRequirement(
             destination=arguments.destination,
-            departure_date=arguments.departure_date or date.today(),
+            departure_date=arguments.departure_date or shanghai_today(),
             days=arguments.days,
         )
 
@@ -94,7 +95,8 @@ def _render_response(response: SubagentResponse) -> str:
         lines.append(response.summary)
 
     seen: set[str] = set()
-    for claim in response.claims[:_MAX_LINES]:
+    claim_limit = _MAX_WEATHER_LINES if response.worker == "weather" else _MAX_LINES
+    for claim in response.claims[:claim_limit]:
         if claim.text not in seen:
             seen.add(claim.text)
             lines.append(f"- {claim.text}")

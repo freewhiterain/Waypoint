@@ -54,6 +54,17 @@ def places(*names, category="attractions"):
 
 
 @pytest.mark.asyncio
+async def test_route_graph_exposes_coordinates_loaded_from_store():
+    store = FakeStore(coordinates={"熊猫基地": (30.733, 104.146)})
+    provider = RouteGraphProvider(store)
+    panda, wuhou = places("熊猫基地", "武侯祠")
+
+    await provider.legs("成都", [(panda, wuhou)])
+
+    assert provider.resolved_coordinates["熊猫基地"] == pytest.approx((30.733, 104.146))
+
+
+@pytest.mark.asyncio
 async def test_amap_geocodes_measures_driving_time_and_writes_back_to_graph():
     requests: list[httpx.Request] = []
     store = FakeStore()
@@ -69,7 +80,8 @@ async def test_amap_geocodes_measures_driving_time_and_writes_back_to_graph():
         ("宽窄巷子", 30, 10.0),
     }
     assert all(leg.mode == "驾车" and leg.source == "amap" and leg.source_url for leg in legs)
-    # 两段终点相同，只发一次距离测量请求。
+    assert provider.resolved_coordinates["熊猫基地"] == pytest.approx((30.733, 104.146))
+    assert provider.resolved_coordinates["宽窄巷子"] == pytest.approx((30.669, 104.055))
     assert sum(1 for request in requests if str(request.url).startswith(AMAP_DISTANCE_URL)) == 1
     city, saved_places, coordinates, saved_legs = store.saved[0]
     assert city == "成都" and len(saved_legs) == 2
@@ -97,6 +109,41 @@ async def test_without_key_amap_answers_nothing():
     provider = AmapRouteProvider(api_key="")
 
     assert await provider.legs("成都", [tuple(places("a", "b"))]) == []
+
+
+@pytest.mark.asyncio
+async def test_transport_subagent_propagates_resolved_place_coordinates():
+    from app.agents.subagents.transport import TransportSubagent
+    from app.schemas.planning import CandidateOption, ResearchTask, TravelRequirement, WorkerResult
+
+    class CoordinateProvider:
+        resolved_coordinates = {}
+
+        async def legs(self, _city, _pairs):
+            self.resolved_coordinates = {"p1": (30.67, 104.06), "p2": (30.68, 104.07)}
+            return []
+
+    service = TravelTimeService([CoordinateProvider()])
+    transport = TransportSubagent(travel_time=service)
+    prior = [WorkerResult(
+        task_id="attractions",
+        worker="attractions",
+        status="completed",
+        summary="places",
+        options=[
+            CandidateOption(id="p1", name="熊猫基地", category="attractions"),
+            CandidateOption(id="p2", name="武侯祠", category="attractions"),
+        ],
+    )]
+
+    response = await transport.run(
+        ResearchTask(task_type="transport", query="local routes"),
+        TravelRequirement(destination="成都", departure_date="2026-12-10", days=1),
+        prior_results=prior,
+    )
+
+    assert response.resolved_coordinates["p1"] == (30.67, 104.06)
+    assert response.resolved_coordinates["attractions:熊猫基地"] == (30.67, 104.06)
 
 
 @pytest.mark.asyncio

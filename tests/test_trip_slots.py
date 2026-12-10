@@ -183,6 +183,28 @@ async def test_slots_filled_on_route_one_carry_into_the_planning_form(monkeypatc
 
 
 @pytest.mark.asyncio
+async def test_conflicting_place_prompts_for_include_or_exclude_instead_of_opening_form(monkeypatch):
+    agent = ScriptedAgent([
+        MainAgentDecision(
+            action="collect_trip_requirements",
+            reason="planning request",
+            slot_update=SlotUpdate(must_visit=["武侯祠"]),
+        )
+    ])
+    monkeypatch.setattr(chat, "async_session_maker", session_factory(RecordingSession([])))
+    monkeypatch.setattr(chat, "MainAgentService", lambda: agent)
+    monkeypatch.setattr(chat, "PostgresToolInvocationRepository", lambda: SessionAwareRecordingRepository())
+    repository = InMemorySlotRepository()
+    await repository.save("c1", TripSlots(destination="成都", avoid_places=["武侯祠"]))
+
+    events = await run_turn("c1", "武侯祠一定要去", repository)
+
+    assert [event["type"] for event in events] == ["token", "done"]
+    assert "武侯祠" in events[0]["content"]
+    assert "加入行程" in events[0]["content"] and "排除" in events[0]["content"]
+
+
+@pytest.mark.asyncio
 async def test_slot_storage_failure_does_not_break_the_turn(monkeypatch):
     class BrokenRepository:
         async def get(self, conversation_id):

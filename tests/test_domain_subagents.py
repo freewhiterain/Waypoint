@@ -1,4 +1,5 @@
 import pytest
+from pydantic import ValidationError
 
 from app.agents.subagents.attractions import AttractionsSubagent
 from app.agents.subagents.food import FoodSubagent
@@ -59,6 +60,30 @@ class FailIfCalled:
         raise AssertionError("Deep Search must not be called for this worker")
 
 
+class SequenceLLM:
+    def __init__(self, responses):
+        self.responses = list(responses)
+        self.calls = 0
+
+    def with_structured_output(self, _schema):
+        return self
+
+    async def ainvoke(self, _messages):
+        self.calls += 1
+        response = self.responses.pop(0)
+        if isinstance(response, BaseException):
+            raise response
+        return response
+
+
+def invalid_analysis_error():
+    try:
+        SubagentAnalysis.model_validate({"claims": [{"text": "", "evidence_ids": ["ev"]}]})
+    except ValidationError as exc:
+        return exc
+    raise AssertionError("fixture must be invalid")
+
+
 class RecordingDeepSearch:
     def __init__(self, report: ResearchReport):
         self.calls = []
@@ -71,7 +96,6 @@ class RecordingDeepSearch:
 
 @pytest.mark.asyncio
 async def test_attractions_subagent_returns_evidence_bound_candidates():
-    # 退回证据摘要时候选名取证据第一行：第一行得是地名，整句话会被"像不像地名"的检查丢掉
     agent = AttractionsSubagent(
         rag=FakeProvider(
             "local_rag",
@@ -87,6 +111,45 @@ async def test_attractions_subagent_returns_evidence_bound_candidates():
     assert result.candidates
     assert all(item.evidence_ids for item in result.candidates)
     assert {eid for item in result.candidates for eid in item.evidence_ids} <= {"ev-rag"}
+
+
+@pytest.mark.asyncio
+async def test_structured_analysis_retries_validation_error_and_completes_with_candidate():
+    llm = SequenceLLM([
+        invalid_analysis_error(),
+        {"candidates": [{"name": "Panda Base", "evidence_ids": ["ev-rag"]}]},
+    ])
+    agent = AttractionsSubagent(
+        rag=FakeProvider("local_rag", [Evidence(id="ev-rag", content="Panda Base\nA place to visit.", source="local")]),
+        search=FakeProvider("search_mcp", []),
+        llm=llm,
+    )
+
+    result = await agent.run(task("attractions"), requirement())
+
+    assert llm.calls == 2
+    assert [candidate.name for candidate in result.candidates] == ["Panda Base"]
+    assert result.status == "completed"
+
+
+@pytest.mark.asyncio
+async def test_failed_structured_analysis_with_dropped_fallback_title_is_never_completed():
+    llm = SequenceLLM([invalid_analysis_error(), invalid_analysis_error()])
+    agent = AttractionsSubagent(
+        rag=FakeProvider(
+            "local_rag",
+            [Evidence(id="ev-rag", content="西安必游攻略｜两日路线推荐", source="local")],
+        ),
+        search=FakeProvider("search_mcp", []),
+        llm=llm,
+    )
+
+    result = await agent.run(task("attractions"), requirement())
+
+    assert llm.calls == 2
+    assert result.candidates == []
+    assert result.status in {"partial", "unavailable"}
+    assert result.status != "completed"
 
 
 @pytest.mark.asyncio

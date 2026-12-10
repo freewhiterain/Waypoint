@@ -35,6 +35,7 @@ function Composer() {
           ref={ref}
           rows={1}
           value={text}
+          maxLength={4000}
           onChange={(e) => setText(e.target.value)}
           onKeyDown={(e) => {
             // 中文输入法选词时按回车只是确认候选，不能当成发送。
@@ -58,6 +59,9 @@ function Composer() {
         )}
       </div>
       <p className="mt-2 text-center text-xs text-ink-400">Enter 发送 · Shift+Enter 换行 · 行程为草稿，价格与营业时间以实际为准</p>
+      {text.length > 3500 && (
+        <p role="status" className="mt-1 text-center text-xs text-ink-400">还可输入 {4000 - text.length} 字</p>
+      )}
     </div>
   );
 }

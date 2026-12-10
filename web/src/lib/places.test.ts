@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { dayRoutes, hasPlaces, hotelName } from "./places";
+import { dayRoutes, hasPlaces, hotelName, missingStops } from "./places";
 import { day, plan, slot } from "@/test/fixtures";
 import type { WorkerResult } from "@/api/types";
 
@@ -37,5 +37,29 @@ describe("hotelName / dayRoutes", () => {
       ["桔子酒店", "锦里"],
     ]);
     expect(hotelName(undefined)).toBeUndefined();
+  });
+});
+
+
+describe("normalized place lookup", () => {
+  it("matches spacing, bracket, branch suffix, and stem variations", () => {
+    const p = plan(
+      [day(1, [slot("morning", "大雁塔 （北广场店）"), slot("afternoon", "成都大熊猫繁育")])],
+      { worker_results: [
+        located("attractions", "大雁塔(北广场店)", 34.22, 108.96),
+        located("attractions", "成都大熊猫繁育研究基地", 30.74, 104.14),
+      ] },
+    );
+
+    expect(dayRoutes(p)[0].points.map((point) => point.lat)).toEqual([34.22, 30.74]);
+  });
+
+  it("reports distinct non-free stops without coordinates", () => {
+    const p = plan([
+      day(1, [slot("morning", "自由活动"), slot("afternoon", "无坐标景点")]),
+      day(2, [slot("morning", "无 坐标景点"), slot("afternoon", "另一处")]),
+    ]);
+
+    expect(missingStops(p)).toEqual(["无坐标景点", "另一处"]);
   });
 });

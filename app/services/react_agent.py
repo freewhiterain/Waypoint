@@ -15,7 +15,6 @@
 from __future__ import annotations
 
 import json
-from datetime import date
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass, field
 from typing import Any, Literal
@@ -28,6 +27,7 @@ from app.schemas.slots import TripSlots
 from app.services.open_qa import source_name
 from app.schemas.tools import AgentToolArguments, AgentToolCall
 from app.utils.logger import app_logger
+from app.utils.time import shanghai_today
 
 MAX_TOOL_ROUNDS = 4
 _HISTORY_LIMIT = 6
@@ -274,10 +274,11 @@ def build_react_tools(registry: Any | None = None) -> list[StructuredTool]:
 
 def _system_prompt(slots: TripSlots) -> str:
     known = slots.model_dump_json(exclude_defaults=True, exclude={"suggested_destinations"})
+    today = shanghai_today()
     return "\n".join(
         [
             "你是旅行助手，负责回答旅行相关的问题、推荐目的地、帮用户了解某个地方。",
-            f"今天是 {date.today().isoformat()}（周{'一二三四五六日'[date.today().weekday()]}），涉及日期时以此推算。",
+            f"今天是 {today.isoformat()}（周{'一二三四五六日'[today.weekday()]}），涉及日期时以此推算。",
             "你可以调用工具查资料。先想清楚需要什么信息，再决定调用哪个工具；一次可以调用多个。",
             "规则：",
             "1. 具体数字（价格、营业时间、班次、天气、距离）只能来自工具返回的内容和用户说过的话，"

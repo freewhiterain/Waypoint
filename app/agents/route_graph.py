@@ -190,8 +190,27 @@ class RouteGraphProvider:
     def __init__(self, store: RouteGraphStore, *, max_age: timedelta = timedelta(days=30)):
         self.store = store
         self.max_age = max_age
+        self.resolved_coordinates: dict[str, tuple[float, float]] = {}
+
+    async def resolve_coordinates(self, city: str, places: Sequence[Place]) -> dict[str, tuple[float, float]]:
+        self.resolved_coordinates = {
+            place.id: (place.latitude, place.longitude)
+            for place in places
+            if place.latitude is not None and place.longitude is not None
+        }
+        missing = [place for place in places if place.id not in self.resolved_coordinates]
+        if missing:
+            try:
+                self.resolved_coordinates.update(
+                    await asyncio.wait_for(self.store.coordinates(city, missing), timeout=_DB_TIMEOUT_SECONDS)
+                )
+            except Exception as exc:
+                app_logger.warning(f"读取地点坐标缓存失败: {type(exc).__name__}: {exc}")
+        return dict(self.resolved_coordinates)
 
     async def legs(self, city: str, pairs: Sequence[tuple[Place, Place]]) -> list[TravelLeg]:
+        places = list({place.id: place for pair in pairs for place in pair}.values())
+        await self.resolve_coordinates(city, places)
         try:
             return await asyncio.wait_for(
                 self.store.find_legs(city, pairs, max_age=self.max_age), timeout=_DB_TIMEOUT_SECONDS
@@ -220,6 +239,7 @@ class AmapRouteProvider:
         self.store = store
         self.api_key = api_key if api_key is not None else settings.amap_api_key
         self.client = client
+        self.resolved_coordinates: dict[str, tuple[float, float]] = {}
         self.executor = executor or ResilientExecutor(
             timeout_seconds=settings.external_timeout_seconds,
             max_retries=settings.external_max_retries,
@@ -278,11 +298,16 @@ class AmapRouteProvider:
                 coordinates[place.id] = found
         return coordinates
 
+    async def resolve_coordinates(self, city: str, places: Sequence[Place]) -> dict[str, tuple[float, float]]:
+        self.resolved_coordinates = await self._resolve_coordinates(city, places) if self.api_key else {}
+        return dict(self.resolved_coordinates)
+
     async def legs(self, city: str, pairs: Sequence[tuple[Place, Place]]) -> list[TravelLeg]:
         if not self.api_key:
+            self.resolved_coordinates = {}
             return []
         places = list({place.id: place for pair in pairs for place in pair}.values())
-        coordinates = await self._resolve_coordinates(city, places)
+        coordinates = await self.resolve_coordinates(city, places)
 
         # 按终点分组：一次请求带上所有起点。
         by_target: dict[str, list[Place]] = {}

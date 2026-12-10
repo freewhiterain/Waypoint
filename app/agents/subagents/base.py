@@ -28,6 +28,7 @@ from app.schemas.research import (
     SubagentResponse,
 )
 from app.utils.callables import supported_kwargs
+from app.utils.logger import app_logger
 
 
 ToolBuilder = Callable[[TaskType], Awaitable[Iterable[Any]] | Iterable[Any]]
@@ -36,6 +37,8 @@ EventCallback = Callable[[str, dict[str, Any]], Awaitable[None]]
 
 # 证据校验时忽略的虚词：模型改写语序时这些词的增删不改变事实内容。
 PLACE_CATALOG_SOURCE = "ChinaTravel 地点库"
+_ANALYSIS_ATTEMPTS = 2
+_CANDIDATE_WORKERS = {"attractions", "food", "hotel"}
 _WORKER_LABELS = {"attractions": "景点", "hotel": "住宿", "food": "美食", "weather": "天气", "transport": "交通"}
 _STOPWORDS = frozenset(
     {
@@ -224,15 +227,23 @@ class DomainSubagent:
                 warnings=list(dict.fromkeys(warnings or [f"No provider returned evidence for {self.worker}."])),
             )
 
-        analysis = await self._analyze(task, requirement, evidence)
+        analysis, structured_failed = await self._analyze(task, requirement, evidence)
         grounded, grounding_warnings = self._ground_analysis(analysis, evidence)
         warnings.extend(grounding_warnings)
         warnings.extend(grounded.warnings)
 
-        status = "completed" if grounded.candidates or grounded.claims else "partial"
-        if partial_provider_seen and research_report is None:
+        has_grounded_output = bool(grounded.candidates or grounded.claims)
+        status = "completed" if has_grounded_output else "partial"
+        if self.worker in _CANDIDATE_WORKERS:
+            if not grounded.candidates:
+                status = "partial" if grounded.claims else "unavailable"
+            elif structured_failed:
+                status = "partial"
+        if status != "unavailable" and partial_provider_seen and research_report is None:
             status = "partial"
-        if research_report is not None and research_report.status in {"partial", "unavailable", "failed"}:
+        if status != "unavailable" and research_report is not None and research_report.status in {
+            "partial", "unavailable", "failed"
+        }:
             status = "partial" if evidence else "unavailable"
 
         return SubagentResponse(
@@ -347,23 +358,29 @@ class DomainSubagent:
         task: ResearchTask,
         requirement: TravelRequirement,
         evidence: list[Evidence],
-    ) -> SubagentAnalysis:
+    ) -> tuple[SubagentAnalysis, bool]:
         if self.llm is None:
-            return self._deterministic_analysis(evidence)
-        try:
-            structured = self.llm.with_structured_output(SubagentAnalysis)
-            response = await structured.ainvoke(self.build_prompt(task, requirement, evidence))
-            return SubagentAnalysis.model_validate(response)
-        except Exception as exc:
-            fallback = self._deterministic_analysis(evidence)
-            return fallback.model_copy(
-                update={
-                    "warnings": [
-                        *fallback.warnings,
-                        f"Structured {self.worker} analysis failed; used evidence fallback: {type(exc).__name__}.",
-                    ]
-                }
-            )
+            return self._deterministic_analysis(evidence), False
+        last_error: Exception | None = None
+        for attempt in range(_ANALYSIS_ATTEMPTS):
+            try:
+                structured = self.llm.with_structured_output(SubagentAnalysis)
+                response = await structured.ainvoke(self.build_prompt(task, requirement, evidence))
+                return SubagentAnalysis.model_validate(response), False
+            except Exception as exc:
+                last_error = exc
+                app_logger.warning(
+                    f"Structured {self.worker} analysis attempt {attempt + 1} failed: {type(exc).__name__}: {exc}"
+                )
+        fallback = self._deterministic_analysis(evidence)
+        return fallback.model_copy(
+            update={
+                "warnings": [
+                    *fallback.warnings,
+                    f"Structured {self.worker} analysis failed; used evidence fallback: {type(last_error).__name__}.",
+                ]
+            }
+        ), True
 
     def _deterministic_analysis(self, evidence: list[Evidence]) -> SubagentAnalysis:
         candidates = [

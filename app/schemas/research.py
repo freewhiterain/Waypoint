@@ -55,3 +55,4 @@ class SubagentResponse(BaseModel):
     evidence: list[Evidence] = Field(default_factory=list)
     research_report: ResearchReport | None = None
     warnings: list[str] = Field(default_factory=list)
+    resolved_coordinates: dict[str, tuple[float, float]] = Field(default_factory=dict)

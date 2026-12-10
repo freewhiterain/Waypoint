@@ -29,6 +29,7 @@ from app.services.requirements import KNOWN_DESTINATIONS
 from app.services.slots import (
     PostgresSlotRepository,
     apply_slot_update,
+    detect_place_conflicts,
     load_slots,
     remember_suggestions,
     store_slots,
@@ -238,6 +239,15 @@ async def generate_sse_stream(
 
         slots = await load_slots(slot_repository, conversation_id)
         decision = await MainAgentService().decide(user_message, context, slots)
+        conflicts = detect_place_conflicts(decision.slot_update, slots, user_text=user_message)
+        if conflicts and decision.action == "collect_trip_requirements":
+            places = "、".join(conflicts)
+            clarification = f"地点「{places}」同时被标记为必去和避开。你希望把它加入行程，还是排除？"
+            async with async_session_maker() as db:
+                await save_message(db, conversation_id, "assistant", clarification, {"kind": "place_conflict"})
+            yield sse(event("token", {"content": clarification, "action": decision.action}))
+            yield sse(event("done"))
+            return
         # 填槽每一轮都做，与这一轮走哪条线路无关。
         slots, dropped = apply_slot_update(slots, decision.slot_update, user_text=user_message)
         if dropped:

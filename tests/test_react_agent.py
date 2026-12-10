@@ -386,13 +386,21 @@ async def test_recommend_cities_tool_passes_conditions_to_the_shared_recommender
     assert seen == {"partial": {"days": 2}, "context": {"styles": ["亲子"], "children": 1}}
 
 
-def test_system_prompt_tells_the_model_today_s_date():
-    from datetime import date
+def test_system_prompt_uses_shanghai_today(monkeypatch):
+    from datetime import date, datetime, timezone
 
     from app.schemas.slots import TripSlots
     from app.services.react_agent import _system_prompt
+    from app.utils import time as shanghai_time
 
-    assert date.today().isoformat() in _system_prompt(TripSlots())
+    class FixedDatetime:
+        @classmethod
+        def now(cls, tz=None):
+            return datetime(2026, 12, 31, 16, 30, tzinfo=timezone.utc)
+
+    monkeypatch.setattr(shanghai_time, "datetime", FixedDatetime)
+
+    assert date(2027, 1, 1).isoformat() in _system_prompt(TripSlots())
 
 
 @pytest.mark.asyncio

@@ -7,7 +7,7 @@
 import asyncio
 import json
 from contextlib import suppress
-from datetime import date, timedelta
+from datetime import timedelta
 from typing import Any, AsyncIterator
 
 from app.agents import factory as agent_factory
@@ -27,6 +27,7 @@ from app.services.plan_render import render_plan_markdown
 from app.schemas.slots import SlotUpdate
 from app.services.slots import PostgresSlotRepository, apply_slot_update, confirm_slots, load_slots, store_slots
 from app.utils.logger import app_logger
+from app.utils.time import shanghai_today
 
 
 PROCESSING_LEASE_TIMEOUT = timedelta(minutes=2)
@@ -100,7 +101,7 @@ async def apply_form_notes(
     if update is None:
         return arguments
     slots = await load_slots(repository, conversation_id)
-    slots, dropped = apply_slot_update(slots, update, user_text=notes, today=date.today())
+    slots, dropped = apply_slot_update(slots, update, user_text=notes, today=shanghai_today())
     if dropped:
         app_logger.info(f"补充要求里没有依据的槽位被丢弃: {dropped}")
     await store_slots(repository, conversation_id, slots)

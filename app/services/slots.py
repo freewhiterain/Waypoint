@@ -18,6 +18,7 @@ from app.models.base import async_session_maker
 from app.models.conversation import Conversation
 from app.schemas.slots import SlotUpdate, TripSlots
 from app.utils.logger import app_logger
+from app.utils.time import shanghai_today
 
 SLOTS_KEY = "trip_slots"
 # 槽位读写走数据库，数据库慢或没起时不能拖住对话。
@@ -89,6 +90,41 @@ def _dedupe(items: list[str]) -> list[str]:
     return list(dict.fromkeys(cleaned))[:_MAX_LIST_ITEMS]
 
 
+def _same_place(first: str, second: str) -> bool:
+    left = re.sub(r"[\s()（）]", "", first).casefold()
+    right = re.sub(r"[\s()（）]", "", second).casefold()
+    return left == right or (
+        min(len(left), len(right)) >= 3
+        and (_mentions_place(left, right) or _mentions_place(right, left))
+    )
+
+
+def detect_place_conflicts(
+    update: SlotUpdate,
+    existing_slots: TripSlots,
+    *,
+    user_text: str | None = None,
+) -> list[str]:
+    """Return user-grounded places requested as both must-visit and avoid."""
+    must = [
+        place.strip()
+        for place in update.must_visit
+        if place.strip() and place.strip() not in _DISH_WORDS
+        and (user_text is None or _mentions_place(user_text, place.strip()))
+    ]
+    avoided = [place.strip() for place in update.avoid_places if place.strip()]
+    if user_text is not None:
+        avoided = [place for place in avoided if _mentions_place(user_text, place)]
+    existing_avoided = existing_slots.avoid_places
+    if update.destination and update.destination.strip() != existing_slots.destination:
+        existing_avoided = []
+    conflicts = []
+    for place in must:
+        if any(_same_place(place, value) for value in (*avoided, *existing_avoided)):
+            conflicts.append(place)
+    return list(dict.fromkeys(conflicts))
+
+
 def _parse_date(value: str | None) -> date | None:
     try:
         return date.fromisoformat(value.strip()) if value else None
@@ -107,7 +143,7 @@ def apply_slot_update(
 
     新值覆盖旧值（用户改主意时以最新的为准）。每个字段都要通过各自的依据检查。
     """
-    today = today or date.today()
+    today = today or shanghai_today()
     values = slots.model_dump()
     dropped: list[str] = []
 

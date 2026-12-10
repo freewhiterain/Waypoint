@@ -36,6 +36,24 @@ def test_changing_city_clears_must_visit():
     assert slots.must_visit == []
 
 
+def test_same_turn_must_visit_and_avoid_conflict_is_detected():
+    from app.services.slots import detect_place_conflicts
+
+    update = SlotUpdate(must_visit=["武侯祠"], avoid_places=["武侯祠"])
+
+    assert detect_place_conflicts(update, SLOTS, user_text="武侯祠一定要去，但也不想去武侯祠") == ["武侯祠"]
+
+
+def test_must_visit_conflict_with_existing_avoid_place_is_detected():
+    from app.services.slots import detect_place_conflicts
+
+    existing = SLOTS.model_copy(update={"avoid_places": ["成都大熊猫繁育研究基地"]})
+
+    assert detect_place_conflicts(
+        SlotUpdate(must_visit=["熊猫基地"]), existing, user_text="熊猫基地一定要去"
+    ) == ["熊猫基地"]
+
+
 def test_named_by_matches_short_and_full_names_but_ignores_branch_names():
     assert named_by("洪崖洞民俗风貌区", ["洪崖洞"])
     assert named_by("成都大熊猫繁育研究基地", ["成都大熊猫繁育研究基地"])

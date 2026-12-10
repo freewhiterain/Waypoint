@@ -9,13 +9,13 @@ LLM 没配置或这一轮没按要求返回时，退回关键词规则和正则�
 from __future__ import annotations
 
 import json
-from datetime import date
 from typing import Any
 
 from app.config import settings
 from app.schemas.slots import SlotUpdate, TripSlots, TurnUnderstanding
 from app.schemas.tools import AgentToolArguments, AgentToolCall, MainAgentDecision
 from app.utils.logger import app_logger
+from app.utils.time import shanghai_today
 from app.services.requirements import KNOWN_DESTINATIONS, RequirementExtractor
 
 
@@ -275,7 +275,7 @@ class MainAgentService:
         slots: TripSlots,
     ) -> TurnUnderstanding | None:
         """一次 LLM 调用同时给出意图和槽位变化；失败或返回空时返回 None，由规则兜底。"""
-        today = date.today()
+        today = shanghai_today()
         weekday = "一二三四五六日"[today.weekday()]
         system_prompt = "\n".join(
             [

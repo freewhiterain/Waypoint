@@ -52,3 +52,12 @@ def test_blank_message_is_rejected_with_422(client, content):
     response = client.post(f"/api/v1/chat/stream/{uuid.uuid4()}", json={"content": content})
 
     assert response.status_code == 422
+
+
+
+def test_message_length_limit_rejects_4001_but_accepts_4000(client):
+    from app.schemas.message import MessageCreate
+
+    assert len(MessageCreate(content="x" * 4000).content) == 4000
+    response = client.post(f"/api/v1/chat/stream/{uuid.uuid4()}", json={"content": "x" * 4001})
+    assert response.status_code == 422

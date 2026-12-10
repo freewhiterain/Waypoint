@@ -70,6 +70,10 @@ class TransportSubagent(DomainSubagent):
             await event_callback("subagent_tool_call", {"tool_name": "travel_time", "round_number": 1})
         legs = await self.travel_time.compute(requirement.destination, places)
         places_by_id = {place.id: place for place in places}
+        resolved_coordinates = dict(self.travel_time.resolved_coordinates)
+        for place in places:
+            if place.id in resolved_coordinates:
+                resolved_coordinates[f"{place.category}:{place.name}"] = resolved_coordinates[place.id]
 
         evidence: list[Evidence] = []
         candidates: list[EvidenceBoundCandidate] = []
@@ -123,6 +127,7 @@ class TransportSubagent(DomainSubagent):
             candidates=candidates,
             evidence=evidence,
             warnings=warnings,
+            resolved_coordinates=resolved_coordinates,
         )
 
 

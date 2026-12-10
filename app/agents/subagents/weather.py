@@ -26,12 +26,12 @@ class WeatherSubagent(DomainSubagent):
         task: ResearchTask,
         requirement: TravelRequirement,
         evidence: list[Evidence],
-    ) -> SubagentAnalysis:
+    ) -> tuple[SubagentAnalysis, bool]:
         # 每条预报本身就是一句完整的事实，逐条引用即可。让模型转述一遍反而常被证据校验
         # 丢掉，结果是天气明明查到了，这个子 Agent 却被标成"部分完成"。
         return SubagentAnalysis(
             claims=[Claim(text=item.content, evidence_ids=[item.id]) for item in evidence if item.id]
-        )
+        ), False
 
 
 __all__ = ["WeatherSubagent"]

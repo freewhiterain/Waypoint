@@ -19,7 +19,7 @@ from langgraph.types import Send
 from pydantic import BaseModel, Field
 
 from app.agents.planner import create_research_plan, parallel_groups
-from app.agents.itinerary.planner import plan_itinerary
+from app.agents.itinerary.planner import plan_itinerary, schedule_by_rules
 from app.agents.subagents.registry import create_default_subagent_registry
 from app.config import settings
 from app.governance.evidence import EvidenceGovernanceService, ReviewedResearch
@@ -351,6 +351,74 @@ def assemble_draft(
     )
 
 
+_CANDIDATE_WORKERS = {"attractions", "food", "hotel"}
+
+
+def _hydrate_option_coordinates(results: list[WorkerResult], coordinates: dict[str, tuple[float, float]]) -> None:
+    for result in results:
+        if result.worker not in _CANDIDATE_WORKERS:
+            continue
+        for option in result.options:
+            resolved = (
+                coordinates.get(option.id)
+                or coordinates.get(f"{result.worker}:{option.name}")
+                or coordinates.get(f"{option.category}:{option.name}")
+            )
+            if resolved is not None:
+                option.attributes.update(latitude=resolved[0], longitude=resolved[1])
+
+
+def _options_for_itinerary(results: list[WorkerResult], itinerary: list[ItineraryDay]) -> list[CandidateOption]:
+    titles = {
+        slot.title
+        for day in itinerary
+        for slot in day.slots
+        if not slot.title.startswith("自由") and not slot.title.endswith("分区自由活动")
+    }
+    notes = " ".join(note for day in itinerary for note in day.notes)
+    return [
+        option
+        for result in results
+        if result.worker in _CANDIDATE_WORKERS
+        for option in result.options
+        if option.name in titles or (result.worker == "hotel" and option.name in notes)
+    ]
+
+
+async def _geocode_itinerary_options(
+    requirement: TravelRequirement,
+    results: list[WorkerResult],
+    itinerary: list[ItineraryDay],
+) -> None:
+    if not settings.enable_external_tools or not settings.amap_api_key:
+        return
+    missing = [
+        option for option in _options_for_itinerary(results, itinerary)
+        if option.attributes.get("latitude") is None or option.attributes.get("longitude") is None
+    ]
+    if not missing:
+        return
+    try:
+        from app.agents.route_graph import AmapRouteProvider, RouteGraphStore
+        from app.agents.travel_time import place_from_option
+
+        provider = AmapRouteProvider(store=RouteGraphStore())
+        resolved = await provider.resolve_coordinates(
+            requirement.destination, [place_from_option(option) for option in missing]
+        )
+        _hydrate_option_coordinates(results, resolved)
+        _hydrate_option_coordinates(
+            results,
+            {
+                f"{option.category}:{option.name}": resolved[option.id]
+                for option in missing
+                if option.id in resolved
+            },
+        )
+    except Exception as exc:
+        app_logger.warning(f"行程地点坐标补全失败: {type(exc).__name__}: {exc}")
+
+
 def create_supervisor_graph(
     registry: Any | None = None,
     *,
@@ -493,7 +561,18 @@ def create_supervisor_graph(
             )
             for response in reviewed.responses
         ]
+        resolved_coordinates = {
+            key: coordinates
+            for response in reviewed.responses
+            if response.worker == "transport"
+            for key, coordinates in response.resolved_coordinates.items()
+        }
+        _hydrate_option_coordinates(results, resolved_coordinates)
+        if settings.enable_external_tools and settings.amap_api_key:
+            preview, _ = schedule_by_rules(requirement, results)
+            await _geocode_itinerary_options(requirement, results, preview)
         itinerary, scheduling_warnings = await plan_itinerary(requirement, results, llm=planning_llm)
+        await _geocode_itinerary_options(requirement, results, itinerary)
         await emit(state, "route_planned", {"days": len(itinerary)})
         return {
             "itinerary": [day.model_dump(mode="json") for day in itinerary],

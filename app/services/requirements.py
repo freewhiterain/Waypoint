@@ -8,6 +8,7 @@ from datetime import date, timedelta
 from app.config import settings
 from app.schemas.planning import TravelRequirementDraft
 from app.utils.logger import app_logger
+from app.utils.time import shanghai_today
 
 
 CHINESE_NUMBERS = {"一": 1, "二": 2, "三": 3, "四": 4, "五": 5, "六": 6, "七": 7, "八": 8, "九": 9, "十": 10}
@@ -46,7 +47,7 @@ class RequirementExtractor:
         today: date | None = None,
         use_llm: bool = True,
     ) -> TravelRequirementDraft:
-        today = today or date.today()
+        today = today or shanghai_today()
         draft = self._extract_rules(text, today)
         if not draft.missing_fields() or not use_llm or not settings.llm_api_key:
             return draft
