@@ -15,12 +15,13 @@ LIST_PREFERENCE_KEYS = (
     "transport_preferences",
     "special_needs",
 )
+SCALAR_PREFERENCE_KEYS = ("origin", "budget")
 
 
 async def resolve_preference_defaults(user_id: str, repository: PreferenceRepository) -> dict[str, Any]:
     """读取该用户已确认的偏好，按 key 取确认时间最新的一条，过滤词表外/类型不匹配的记录。"""
     records = await repository.list(user_id)
-    valid_keys = set(LIST_PREFERENCE_KEYS)
+    valid_keys = set(LIST_PREFERENCE_KEYS + SCALAR_PREFERENCE_KEYS)
 
     latest_value_by_key: dict[str, Any] = {}
     for record in sorted(records, key=lambda item: item.confirmed_at):
@@ -29,7 +30,11 @@ async def resolve_preference_defaults(user_id: str, repository: PreferenceReposi
 
     defaults: dict[str, Any] = {}
     for key, value in latest_value_by_key.items():
-        if isinstance(value, list) and all(isinstance(item, str) for item in value):
+        if key in LIST_PREFERENCE_KEYS and isinstance(value, list) and all(isinstance(item, str) for item in value):
+            defaults[key] = value
+        elif key == "origin" and isinstance(value, str) and value.strip():
+            defaults[key] = value.strip()
+        elif key == "budget" and isinstance(value, (int, float)) and not isinstance(value, bool) and value >= 0:
             defaults[key] = value
         else:
             app_logger.warning(f"忽略类型不匹配的长期偏好: user={user_id} key={key} value={value!r}")
@@ -42,6 +47,10 @@ def apply_preference_defaults(requirement: TravelRequirement, defaults: dict[str
     for key in LIST_PREFERENCE_KEYS:
         if key in defaults and not getattr(requirement, key):
             updates[key] = defaults[key]
+    if defaults.get("origin") and not requirement.origin:
+        updates["origin"] = defaults["origin"]
+    if defaults.get("budget") is not None and requirement.budget is None:
+        updates["budget"] = defaults["budget"]
     if not updates:
         return requirement
     return requirement.model_copy(update=updates)

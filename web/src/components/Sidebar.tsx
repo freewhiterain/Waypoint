@@ -1,9 +1,11 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import clsx from "clsx";
-import { Check, LogOut, MessageSquare, Moon, Pencil, Plus, Sun, Trash2, X } from "lucide-react";
+import { BookOpen, Check, ChevronDown, LogOut, MessageSquare, Moon, Pencil, Plus, Settings2, Sun, Trash2, X } from "lucide-react";
+import { api, type SavedItinerary } from "@/api/client";
 import { useChat } from "@/store/chat";
 import { relativeTime } from "@/lib/format";
 import { Logo } from "./Logo";
+import { PreferencesModal } from "./PreferencesModal";
 
 export function useTheme() {
   const [dark, setDark] = useState(() => document.documentElement.classList.contains("dark"));
@@ -23,6 +25,7 @@ export function useTheme() {
 export function Sidebar({ onNavigate }: { onNavigate?: () => void }) {
   const {
     user,
+    token,
     conversations,
     currentId,
     busy,
@@ -32,10 +35,31 @@ export function Sidebar({ onNavigate }: { onNavigate?: () => void }) {
     deleteConversation,
     logout,
     notify,
+    openPlan,
   } = useChat();
   const { dark, toggle } = useTheme();
   const [editing, setEditing] = useState<string | null>(null);
   const [draft, setDraft] = useState("");
+  const [itineraries, setItineraries] = useState<SavedItinerary[]>([]);
+  const [formalOpen, setFormalOpen] = useState(false);
+  const [preferencesOpen, setPreferencesOpen] = useState(false);
+
+  useEffect(() => {
+    let active = true;
+    const refresh = () => {
+      api.listItineraries().then(({ items }) => {
+        if (active) setItineraries(items);
+      }).catch((error) => {
+        if (active) notify((error as Error).message, true);
+      });
+    };
+    if (token) refresh();
+    window.addEventListener("waypoint:itineraries-changed", refresh);
+    return () => {
+      active = false;
+      window.removeEventListener("waypoint:itineraries-changed", refresh);
+    };
+  }, [token, notify]);
 
   async function commitRename(id: string) {
     const title = draft.trim();
@@ -150,6 +174,32 @@ export function Sidebar({ onNavigate }: { onNavigate?: () => void }) {
             </div>
           );
         })}
+        <details className="mt-4 border-t border-ink-100 pt-3 dark:border-ink-800" open={formalOpen} onToggle={(event) => setFormalOpen(event.currentTarget.open)}>
+          <summary className="flex cursor-pointer list-none items-center justify-between rounded-lg px-2 py-2 text-sm font-medium text-ink-600 hover:bg-ink-50 dark:text-ink-300 dark:hover:bg-ink-800">
+            <span className="flex items-center gap-2"><BookOpen className="h-4 w-4" />正式行程 <span className="text-xs text-ink-400">{itineraries.length}</span></span>
+            <ChevronDown className={clsx("h-4 w-4 transition-transform", formalOpen && "rotate-180")} />
+          </summary>
+          <div className="mt-1 space-y-1">
+            {itineraries.length === 0 ? <p className="px-2 py-2 text-xs text-ink-400">确认保存后的行程会显示在这里。</p> : itineraries.map((item) => {
+              const destination = item.content?.requirement?.destination || item.title;
+              return (
+                <button
+                  key={item.id}
+                  className="flex w-full items-center justify-between gap-2 rounded-lg px-2.5 py-2 text-left text-sm hover:bg-ink-100 dark:hover:bg-ink-800"
+                  disabled={busy}
+                  onClick={async () => {
+                    await selectConversation(item.conversation_id);
+                    openPlan(item.content, { version: item.version, conversationId: item.conversation_id });
+                    onNavigate?.();
+                  }}
+                >
+                  <span className="truncate">{destination}</span>
+                  <span className="shrink-0 rounded-full bg-sun-100 px-2 py-0.5 text-[10px] text-sun-700 dark:bg-sun-500/15 dark:text-sun-300">v{item.version}</span>
+                </button>
+              );
+            })}
+          </div>
+        </details>
       </nav>
 
       <div className="flex items-center gap-3 border-t border-ink-100 px-4 py-4 dark:border-ink-800">
@@ -160,10 +210,16 @@ export function Sidebar({ onNavigate }: { onNavigate?: () => void }) {
           <p className="truncate text-sm font-medium">{user?.username}</p>
           <p className="truncate text-xs text-ink-400">{user?.email}</p>
         </div>
-        <button className="btn-ghost h-9 w-9 p-0" onClick={logout} aria-label="退出登录" title="退出登录">
-          <LogOut className="h-4 w-4" />
-        </button>
+        <div className="flex shrink-0 items-center gap-1">
+          <button className="btn-ghost h-9 gap-1 px-2 text-xs" onClick={() => setPreferencesOpen(true)} title="管理长期偏好">
+            <Settings2 className="h-4 w-4" />偏好设置
+          </button>
+          <button className="btn-ghost h-9 w-9 p-0" onClick={logout} aria-label="退出登录" title="退出登录">
+            <LogOut className="h-4 w-4" />
+          </button>
+        </div>
       </div>
+      {preferencesOpen && <PreferencesModal onClose={() => setPreferencesOpen(false)} />}
     </aside>
   );
 }

@@ -147,12 +147,13 @@ class PostgresPreferenceRepository:
                 await session.delete(entity)
             return True
 
-    async def list(self, user_id: str) -> list[PreferenceRecord]:
+    async def list_by_user(self, user_id: str) -> list[PreferenceRecord]:
         async with self.session_factory() as session:
             result = await session.execute(
                 select(UserPreference)
                 .where(UserPreference.user_id == UUID(user_id))
-                .order_by(UserPreference.key, UserPreference.confirmed_at)
+                .where(UserPreference.confirmed_at.is_not(None))
+                .order_by(UserPreference.updated_at.desc())
             )
             return [
                 PreferenceRecord(
@@ -162,6 +163,9 @@ class PostgresPreferenceRepository:
                 )
                 for item in result.scalars()
             ]
+
+    async def list(self, user_id: str) -> list[PreferenceRecord]:
+        return await self.list_by_user(user_id)
 
 
 class PostgresItineraryRepository:
@@ -197,6 +201,28 @@ class PostgresItineraryRepository:
             if entity is None:
                 return None
             return {"id": str(entity.id), "user_id": user_id, "conversation_id": conversation_id, "version": entity.version, "title": entity.title, "content": entity.content}
+
+    async def list_by_user(self, user_id: str) -> list[dict]:
+        async with self.session_factory() as session:
+            result = await session.execute(
+                select(SavedItinerary)
+                .where(SavedItinerary.user_id == UUID(user_id))
+                .order_by(SavedItinerary.updated_at.desc())
+            )
+            return [
+                {
+                    "id": str(item.id),
+                    "user_id": str(item.user_id),
+                    "conversation_id": str(item.conversation_id),
+                    "version": item.version,
+                    "status": item.status,
+                    "title": item.title,
+                    "content": item.content,
+                    "created_at": item.created_at,
+                    "updated_at": item.updated_at,
+                }
+                for item in result.scalars()
+            ]
 
 
 class PostgresTripHistoryRepository:

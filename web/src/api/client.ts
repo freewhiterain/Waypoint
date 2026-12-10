@@ -124,6 +124,35 @@ export interface CreatedTripShare {
   created_at: string;
 }
 
+export interface ApprovalRecord {
+  id: string;
+  task_id: string;
+  user_id: string;
+  action: string;
+  payload: Record<string, unknown>;
+  status: string;
+}
+
+export interface SavedItinerary {
+  id: string;
+  user_id: string;
+  conversation_id: string;
+  version: number;
+  title: string;
+  content: TravelPlanDraft;
+  updated_at: string;
+}
+
+export interface PreferenceRecord {
+  id: string;
+  user_id: string;
+  key: string;
+  value: unknown;
+  source: string;
+  confirmed_at: string;
+  updated_at: string;
+}
+
 export const api = {
   mapTiles: () => request<MapTileConfig>("GET", "/api/v1/map/tiles"),
   mapRoute: (points: MapRoutePoint[], mode: "driving" | "walking" = "driving") =>
@@ -140,6 +169,15 @@ export const api = {
     request<CreatedTripShare>("POST", "/api/v1/shares", data),
   getShare: (token: string) => request<TripShare>("GET", `/api/v1/shares/${encodeURIComponent(token)}`),
   deleteShare: (token: string) => request<{ message: string }>("DELETE", `/api/v1/shares/${encodeURIComponent(token)}`),
+  listItineraries: () => request<{ items: SavedItinerary[] }>("GET", "/api/v1/itineraries"),
+  requestItinerarySave: (conversationId: string, data: { task_id: string; title: string; content: TravelPlanDraft }) =>
+    request<ApprovalRecord>("POST", `/api/v1/itineraries/${encodeURIComponent(conversationId)}/save`, data),
+  decideApproval: (id: string, decision: "approve" | "edit" | "reject", payload?: Record<string, unknown>) =>
+    request<{ approval: ApprovalRecord; applied: Record<string, unknown> | null }>("POST", `/api/v1/approvals/${encodeURIComponent(id)}/decision`, { decision, payload }),
+  listPreferences: () => request<{ items: PreferenceRecord[] }>("GET", "/api/v1/preferences"),
+  proposePreference: (data: { task_id: string; key: string; value: unknown }) =>
+    request<ApprovalRecord>("POST", "/api/v1/preferences/proposals", data),
+  deletePreference: (key: string) => request<{ deleted: boolean }>("DELETE", `/api/v1/preferences/${encodeURIComponent(key)}`),
   login: (username: string, password: string) =>
     request<TokenResponse>("POST", "/api/v1/users/login", { username, password }),
   register: (username: string, email: string, password: string) =>

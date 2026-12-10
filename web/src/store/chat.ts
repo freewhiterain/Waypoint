@@ -74,6 +74,8 @@ interface State {
   loadingHistory: boolean;
   busy: boolean;
   activePlan: TravelPlanDraft | null;
+  activePlanVersion: number | null;
+  activePlanConversationId: string | null;
   toast: { text: string; error: boolean } | null;
 
   login(username: string, password: string): Promise<void>;
@@ -90,7 +92,7 @@ interface State {
   canStop: boolean;
   submitTrip(messageId: string, values: TripValues, notes?: string): Promise<void>;
   recommendDestination(messageId: string, values: TripValues): Promise<void>;
-  openPlan(plan: TravelPlanDraft | null): void;
+  openPlan(plan: TravelPlanDraft | null, saved?: { version: number; conversationId: string } | null): void;
   updateActivePlan(plan: TravelPlanDraft): void;
   notify(text: string, error?: boolean): void;
 }
@@ -277,6 +279,8 @@ export const useChat = create<State>((set, get) => {
     busy: false,
     canStop: false,
     activePlan: null,
+    activePlanVersion: null,
+    activePlanConversationId: null,
     toast: null,
 
     async login(username, password) {
@@ -301,7 +305,7 @@ export const useChat = create<State>((set, get) => {
       currentController = null;
       setAuthToken("");
       saveSession("", null);
-      set({ token: "", user: null, conversations: [], currentId: null, messages: [], activePlan: null, busy: false, canStop: false, loadingHistory: false });
+      set({ token: "", user: null, conversations: [], currentId: null, messages: [], activePlan: null, activePlanVersion: null, activePlanConversationId: null, busy: false, canStop: false, loadingHistory: false });
     },
 
     async loadConversations() {
@@ -312,7 +316,7 @@ export const useChat = create<State>((set, get) => {
     async selectConversation(id) {
       if (get().busy) return;
       const requestSeq = ++historySeq;
-      set({ currentId: id, loadingHistory: true, messages: [], activePlan: null });
+      set({ currentId: id, loadingHistory: true, messages: [], activePlan: null, activePlanVersion: null, activePlanConversationId: null });
       try {
         const data = await api.history(id);
         if (requestSeq !== historySeq || get().currentId !== id) return;
@@ -329,7 +333,7 @@ export const useChat = create<State>((set, get) => {
     startNew() {
       if (get().busy) return;
       historySeq += 1;
-      set({ currentId: null, messages: [], activePlan: null, loadingHistory: false });
+      set({ currentId: null, messages: [], activePlan: null, activePlanVersion: null, activePlanConversationId: null, loadingHistory: false });
     },
 
     async renameConversation(id, title) {
@@ -343,7 +347,7 @@ export const useChat = create<State>((set, get) => {
       await api.deleteConversation(id);
       set((state) => ({
         conversations: state.conversations.filter((c) => c.id !== id),
-        ...(state.currentId === id ? { currentId: null, messages: [], activePlan: null } : {}),
+        ...(state.currentId === id ? { currentId: null, messages: [], activePlan: null, activePlanVersion: null, activePlanConversationId: null } : {}),
       }));
     },
 
@@ -495,8 +499,12 @@ export const useChat = create<State>((set, get) => {
       currentController?.abort();
     },
 
-    openPlan(plan) {
-      set({ activePlan: plan });
+    openPlan(plan, saved = null) {
+      set({
+        activePlan: plan,
+        activePlanVersion: plan ? saved?.version ?? null : null,
+        activePlanConversationId: plan ? saved?.conversationId ?? null : null,
+      });
     },
 
     updateActivePlan(plan) {

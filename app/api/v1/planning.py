@@ -185,6 +185,20 @@ async def propose_preference(data: PreferenceProposalRequest, user: User = Depen
     return approval.model_dump(mode="json")
 
 
+@router.get("/preferences")
+async def list_preferences(user: User = Depends(get_current_user)):
+    items = await PostgresPreferenceRepository().list_by_user(str(user.id))
+    return {"items": [item.model_dump(mode="json") for item in items]}
+
+
+@router.delete("/preferences/{key}")
+async def delete_preference(key: str, user: User = Depends(get_current_user)):
+    deleted = await PostgresPreferenceRepository().delete(str(user.id), key)
+    if not deleted:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="长期偏好不存在")
+    return {"deleted": True}
+
+
 @router.post("/itineraries/{conversation_id}/save")
 async def request_itinerary_save(
     conversation_id: ConversationId,
@@ -199,6 +213,12 @@ async def request_itinerary_save(
         data.task_id, str(user.id), conversation_id, data.title, data.content
     )
     return approval.model_dump(mode="json")
+
+
+@router.get("/itineraries")
+async def list_saved_itineraries(user: User = Depends(get_current_user)):
+    items = await PostgresItineraryRepository().list_by_user(str(user.id))
+    return {"items": items}
 
 
 @router.get("/itineraries/{conversation_id}")

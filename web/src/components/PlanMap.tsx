@@ -95,11 +95,13 @@ export function PlanMap({
   focusDay,
   focusStop = null,
   readOnly = false,
+  conversationId,
 }: {
   plan: TravelPlanDraft;
   focusDay: number | null;
   focusStop?: FocusStopTarget;
   readOnly?: boolean;
+  conversationId?: string | null;
 }) {
   const { currentId, updateActivePlan, notify } = useChat();
   const [tiles, setTiles] = useState<MapTileConfig | null>();
@@ -188,7 +190,7 @@ export function PlanMap({
         longitude: place.lng,
         worker: foodPlace ? "food" : "attractions",
         category: place.category,
-      }, currentId || undefined);
+      }, conversationId || currentId || undefined);
       updateActivePlan(updated);
       setNearbyPlaces((items) => items.filter((item) => item.name !== place.name));
       notify(`已加入第${activeTargetDay}天：${place.name}`);

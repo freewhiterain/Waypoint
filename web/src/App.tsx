@@ -29,7 +29,7 @@ function Toast() {
 }
 
 export default function App() {
-  const { token, activePlan, openPlan, loadConversations, notify } = useChat();
+  const { token, activePlan, activePlanVersion, activePlanConversationId, openPlan, loadConversations, notify } = useChat();
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const shareToken = new URLSearchParams(window.location.search).get("share");
 
@@ -82,7 +82,7 @@ export default function App() {
             "fixed inset-0 xl:static xl:w-[460px] 2xl:w-[520px]",
           )}
         >
-          <PlanPanel plan={activePlan} onClose={() => openPlan(null)} />
+          <PlanPanel plan={activePlan} savedVersion={activePlanVersion} savedConversationId={activePlanConversationId} onClose={() => openPlan(null)} />
         </div>
       )}
       <Toast />

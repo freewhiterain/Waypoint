@@ -1,17 +1,20 @@
-import { lazy, Suspense, useState } from "react";
+import { lazy, Suspense, useEffect, useState, type FormEvent } from "react";
 import clsx from "clsx";
 import {
   BedDouble,
   Car,
+  Check,
   ChevronDown,
   ChevronUp,
   CloudRain,
   Download,
+  ClipboardCopy,
   Clock,
   Database,
   Footprints,
   GitCompareArrows,
   ListOrdered,
+  ListChecks,
   Loader2,
   Map as MapIcon,
   MapPin,
@@ -19,7 +22,9 @@ import {
   Pin,
   RefreshCw,
   Share2,
+  Save,
   Ticket,
+  Trash2,
   Wallet,
   X,
 } from "lucide-react";
@@ -30,10 +35,12 @@ import { DAY_COLORS, pointForTitle, pointIndex } from "@/lib/places";
 import { budgetStatus, estimateCost } from "@/lib/cost";
 import { PERIOD_LABELS, WORKER_LABELS, formatDate, money, splitNotes, weatherIcon } from "@/lib/format";
 import { amapNavUrl, buildGpx, buildIcs, buildKml, buildRoadbookHtml, downloadTextFile, printRoadbook } from "@/lib/export";
+import { generatePackingList, loadPackingState, savePackingState, type PackingCategory, type PackingState } from "@/lib/packing";
+import { expenseStorageKey, loadExpenseState, saveExpenseState, settleExpenses, formatSettlementText, type ExpenseItem, type ExpenseState } from "@/lib/expenses";
 
 const PlanMap = lazy(() => import("./PlanMap").then((m) => ({ default: m.PlanMap })));
 
-type Tab = "timeline" | "map" | "sources";
+type Tab = "timeline" | "map" | "sources" | "packing" | "expenses";
 
 const PERIOD_STYLES = {
   morning: "bg-amber-100 text-amber-700 dark:bg-amber-500/15 dark:text-amber-300",
@@ -393,8 +400,236 @@ function toMarkdown(plan: TravelPlanDraft): string {
   return lines.join("\n");
 }
 
-export function PlanPanel({ plan, onClose, readOnly = false }: { plan: TravelPlanDraft; onClose?: () => void; readOnly?: boolean }) {
-  const { notify, send, busy, token, currentId, updateActivePlan } = useChat();
+function PackingTab({ plan, state, onChange }: { plan: TravelPlanDraft; state: PackingState; onChange: (state: PackingState) => void }) {
+  const [customDraft, setCustomDraft] = useState("");
+  const packing = generatePackingList(plan);
+  const toggle = (key: string) => onChange({
+    ...state,
+    checkedItems: state.checkedItems.includes(key)
+      ? state.checkedItems.filter((item) => item !== key)
+      : [...state.checkedItems, key],
+  });
+  const addCustom = () => {
+    const value = customDraft.trim();
+    if (!value || state.customItems.includes(value)) return;
+    onChange({ ...state, customItems: [...state.customItems, value] });
+    setCustomDraft("");
+  };
+  const removeCustom = (value: string) => onChange({
+    ...state,
+    customItems: state.customItems.filter((item) => item !== value),
+    checkedItems: state.checkedItems.filter((item) => item !== `自定义:${value}`),
+  });
+
+  return (
+    <div className="space-y-4">
+      {(["证件与必备", "衣物与天气应对", "出行与电子", "同行专属"] as PackingCategory[]).map((category) => (
+        <section key={category} className="card p-4">
+          <h3 className="font-medium">{category}</h3>
+          <ul className="mt-2 space-y-2">
+            {packing[category].map((item) => {
+              const key = `${category}:${item}`;
+              const checked = state.checkedItems.includes(key);
+              return <li key={key}><label className="flex cursor-pointer items-start gap-2 text-sm">
+                <input type="checkbox" checked={checked} onChange={() => toggle(key)} className="mt-0.5 accent-ink-900" />
+                <span className={checked ? "text-ink-400 line-through" : ""}>{item}</span>
+              </label></li>;
+            })}
+          </ul>
+        </section>
+      ))}
+
+      <section className="card p-4">
+        <h3 className="font-medium">自定义物品</h3>
+        <form className="mt-2 flex gap-2" onSubmit={(event) => { event.preventDefault(); addCustom(); }}>
+          <input className="input min-w-0 flex-1" value={customDraft} onChange={(event) => setCustomDraft(event.target.value)} placeholder="添加自己要带的物品" />
+          <button className="btn-primary h-10 px-3" disabled={!customDraft.trim()}><span>添加</span></button>
+        </form>
+        {state.customItems.length > 0 && <ul className="mt-3 space-y-2">
+          {state.customItems.map((item) => {
+            const key = `自定义:${item}`;
+            const checked = state.checkedItems.includes(key);
+            return <li key={item} className="flex items-center gap-2 text-sm">
+              <label className="flex min-w-0 flex-1 cursor-pointer items-center gap-2">
+                <input type="checkbox" checked={checked} onChange={() => toggle(key)} className="accent-ink-900" />
+                <span className={checked ? "truncate text-ink-400 line-through" : "truncate"}>{item}</span>
+              </label>
+              <button className="btn-ghost h-7 w-7 p-0 text-ink-400 hover:text-red-600" onClick={() => removeCustom(item)} aria-label={`删除${item}`}><Trash2 className="h-3.5 w-3.5" /></button>
+            </li>;
+          })}
+        </ul>}
+      </section>
+
+      <section className="card border-sun-200 p-4 dark:border-sun-500/30">
+        <h3 className="flex items-center gap-2 font-medium"><Ticket className="h-4 w-4 text-sun-600" />预约提醒</h3>
+        {packing.reminders.length ? <ul className="mt-2 space-y-3">
+          {packing.reminders.map((reminder) => <li key={reminder.place} className="text-sm">
+            <p className="font-medium">{reminder.place}</p>
+            <p className="mt-0.5 text-xs leading-5 text-ink-500 dark:text-ink-300">{reminder.tip}</p>
+          </li>)}
+        </ul> : <p className="mt-2 text-sm text-ink-400">行程地点中没有识别到常见预约景点。</p>}
+      </section>
+    </div>
+  );
+}
+
+function defaultExpenseState(plan: TravelPlanDraft): ExpenseState {
+  const stored = loadExpenseState(plan);
+  if (stored?.participants.length) return stored;
+  const adults = Math.max(1, plan.requirement.adults || 1);
+  const people = Array.from({ length: adults }, (_, index) => `同行者${index + 1}`);
+  for (let index = 0; index < plan.requirement.children; index += 1) people.push(`儿童${index + 1}`);
+  return { participants: people, items: stored?.items || [] };
+}
+
+function ExpenseTab({ plan, state, onChange, notify }: {
+  plan: TravelPlanDraft;
+  state: ExpenseState;
+  onChange: (state: ExpenseState) => void;
+  notify: (text: string, error?: boolean) => void;
+}) {
+  const [participantDraft, setParticipantDraft] = useState("");
+  const [title, setTitle] = useState("");
+  const [category, setCategory] = useState("餐饮");
+  const [amount, setAmount] = useState("");
+  const [payer, setPayer] = useState(state.participants[0] || "");
+  const [splitAmong, setSplitAmong] = useState<string[]>(state.participants);
+  useEffect(() => {
+    setSplitAmong(state.participants);
+    setPayer((current) => state.participants.includes(current) ? current : state.participants[0] || "");
+  }, [state.participants.join("\u0000")]);
+  const summary = settleExpenses(state.participants, state.items);
+
+  const addParticipant = () => {
+    const name = participantDraft.trim();
+    if (!name || state.participants.includes(name)) return;
+    const participants = [...state.participants, name];
+    onChange({ ...state, participants });
+    setSplitAmong((previous) => [...previous, name]);
+    if (!payer) setPayer(name);
+    setParticipantDraft("");
+  };
+
+  const removeParticipant = (name: string) => {
+    if (state.participants.length <= 1 || state.items.some((item) => item.payer === name || item.splitAmong.includes(name))) return;
+    const participants = state.participants.filter((person) => person !== name);
+    onChange({ ...state, participants });
+    setSplitAmong((previous) => previous.filter((person) => person !== name));
+    if (payer === name) setPayer(participants[0] || "");
+  };
+
+  const addExpense = (event: FormEvent) => {
+    event.preventDefault();
+    const amountYuan = Number(amount);
+    if (!title.trim() || !Number.isFinite(amountYuan) || amountYuan <= 0 || !splitAmong.length) {
+      notify("请填写费用名称、正数金额和分摊成员", true);
+      return;
+    }
+    const item: ExpenseItem = {
+      id: crypto.randomUUID(), title: title.trim(), category, amountYuan, payer,
+      splitAmong: [...splitAmong], createdAt: new Date().toISOString(),
+    };
+    try {
+      settleExpenses(state.participants, [...state.items, item]);
+      onChange({ ...state, items: [...state.items, item] });
+    } catch (error) {
+      notify((error as Error).message, true);
+      return;
+    }
+    setTitle("");
+    setAmount("");
+  };
+
+  const copyBill = async () => {
+    try {
+      await navigator.clipboard.writeText(formatSettlementText(`${plan.requirement.destination} ${plan.requirement.days}日游`, summary));
+      notify("结算账单已复制");
+    } catch {
+      notify("复制失败，请检查浏览器剪贴板权限", true);
+    }
+  };
+
+  return (
+    <div className="space-y-4">
+      <section className="card p-4">
+        <h3 className="flex items-center gap-2 font-medium"><Wallet className="h-4 w-4 text-sun-600" />同行成员</h3>
+        <div className="mt-3 flex flex-wrap gap-2">
+          {state.participants.map((name) => {
+            const locked = state.items.some((item) => item.payer === name || item.splitAmong.includes(name));
+            return <span key={name} className="inline-flex items-center gap-1 rounded-full bg-ink-100 px-2.5 py-1 text-xs dark:bg-ink-700">
+              {name}<button onClick={() => removeParticipant(name)} disabled={locked || state.participants.length <= 1} title={locked ? "先删除关联费用再移除成员" : "移除成员"} className="text-ink-400 hover:text-red-600 disabled:opacity-30" aria-label={`移除${name}`}>×</button>
+            </span>;
+          })}
+        </div>
+        <form className="mt-3 flex gap-2" onSubmit={(event) => { event.preventDefault(); addParticipant(); }}>
+          <input className="input min-w-0 flex-1" value={participantDraft} onChange={(event) => setParticipantDraft(event.target.value)} placeholder="添加同行成员" />
+          <button className="btn-ghost h-10 px-3" disabled={!participantDraft.trim()}>添加</button>
+        </form>
+      </section>
+
+      <section className="card p-4">
+        <h3 className="font-medium">记录一笔费用</h3>
+        <form className="mt-3 space-y-2.5" onSubmit={addExpense}>
+          <div className="grid grid-cols-[1fr_110px] gap-2">
+            <input className="input min-w-0" value={title} onChange={(event) => setTitle(event.target.value)} placeholder="费用名称" />
+            <input className="input w-full" type="number" min="0.01" step="0.01" value={amount} onChange={(event) => setAmount(event.target.value)} placeholder="金额 ¥" />
+          </div>
+          <div className="grid grid-cols-2 gap-2">
+            <select className="input" value={category} onChange={(event) => setCategory(event.target.value)}>{["餐饮", "交通", "门票", "住宿", "购物", "其他"].map((item) => <option key={item}>{item}</option>)}</select>
+            <select className="input" value={payer} onChange={(event) => setPayer(event.target.value)}>{state.participants.map((person) => <option key={person}>{person}</option>)}</select>
+          </div>
+          <div>
+            <p className="mb-1.5 text-xs text-ink-400">分摊给</p>
+            <div className="flex flex-wrap gap-x-3 gap-y-1.5">
+              {state.participants.map((person) => <label key={person} className="flex items-center gap-1.5 text-xs">
+                <input type="checkbox" checked={splitAmong.includes(person)} onChange={() => setSplitAmong((previous) => previous.includes(person) ? previous.filter((name) => name !== person) : [...previous, person])} className="accent-ink-900" />{person}
+              </label>)}
+            </div>
+          </div>
+          <button className="btn-primary w-full justify-center" disabled={!state.participants.length}><span>添加费用</span></button>
+        </form>
+      </section>
+
+      <section className="card p-4">
+        <div className="flex items-center justify-between gap-2">
+          <div><h3 className="font-medium">AA 实时结算</h3><p className="mt-0.5 text-xs text-ink-400">总支出 ¥{summary.total.toFixed(2)}</p></div>
+          <button className="btn-ghost h-9 gap-1 px-2 text-xs" onClick={() => void copyBill()}><ClipboardCopy className="h-4 w-4" />复制账单</button>
+        </div>
+        <ul className="mt-3 divide-y divide-ink-100 dark:divide-ink-800">
+          {summary.people.map((person) => <li key={person.name} className="flex items-center justify-between py-2 text-sm">
+            <span>{person.name}</span>
+            <span className="text-xs text-ink-400">已付 ¥{person.paid.toFixed(2)} · 应摊 ¥{person.owed.toFixed(2)}</span>
+            <span className={person.net >= 0 ? "font-medium text-moss-600" : "font-medium text-red-500"}>{person.net > 0 ? "+" : ""}¥{person.net.toFixed(2)}</span>
+          </li>)}
+        </ul>
+        {summary.transfers.length > 0 && <div className="mt-3 rounded-xl bg-sun-50 p-3 text-sm dark:bg-sun-500/10">
+          <p className="font-medium">建议转账</p>
+          {summary.transfers.map((transfer, index) => <p key={index} className="mt-1 text-xs">{transfer.from} → {transfer.to}：¥{transfer.amount.toFixed(2)}</p>)}
+        </div>}
+      </section>
+
+      <section className="card p-4">
+        <h3 className="font-medium">费用明细</h3>
+        {state.items.length ? <ul className="mt-2 divide-y divide-ink-100 dark:divide-ink-800">
+          {[...state.items].reverse().map((item) => <li key={item.id} className="flex items-center gap-2 py-2.5">
+            <div className="min-w-0 flex-1"><p className="truncate text-sm">{item.title} <span className="text-xs text-ink-400">· {item.category}</span></p><p className="mt-0.5 text-xs text-ink-400">{item.payer}付款 · {item.splitAmong.join("、")}分摊</p></div>
+            <span className="text-sm font-medium">¥{item.amountYuan.toFixed(2)}</span>
+            <button className="btn-ghost h-7 w-7 p-0 text-ink-400 hover:text-red-600" onClick={() => onChange({ ...state, items: state.items.filter((entry) => entry.id !== item.id) })} aria-label={`删除费用${item.title}`}><Trash2 className="h-3.5 w-3.5" /></button>
+          </li>)}
+        </ul> : <p className="mt-2 text-sm text-ink-400">还没有记录费用。</p>}
+      </section>
+    </div>
+  );
+}
+
+export function PlanPanel({ plan, onClose, readOnly = false, savedVersion = null, savedConversationId = null }: {
+  plan: TravelPlanDraft;
+  onClose?: () => void;
+  readOnly?: boolean;
+  savedVersion?: number | null;
+  savedConversationId?: string | null;
+}) {
+  const { notify, send, busy, token, currentId, updateActivePlan, openPlan } = useChat();
   // 一键修改：替用户发出修改请求，走对话理解 → 记下约束 → 确认后重新规划。
   const revise = (request: string) => {
     if (busy) return;
@@ -410,15 +645,37 @@ export function PlanPanel({ plan, onClose, readOnly = false }: { plan: TravelPla
   const [pinnedTitles, setPinnedTitles] = useState<Set<string>>(() => new Set());
   const [compareOpen, setCompareOpen] = useState(false);
   const [comparing, setComparing] = useState(false);
+  const [saveDialogOpen, setSaveDialogOpen] = useState(false);
+  const [savingFormal, setSavingFormal] = useState(false);
+  const [packingState, setPackingState] = useState<PackingState>(() => loadPackingState(plan));
+  const [expenseState, setExpenseState] = useState<ExpenseState>(() => defaultExpenseState(plan));
   const [variants, setVariants] = useState<{ label: string; plan: TravelPlanDraft }[]>([]);
   const req = plan.requirement;
+  const conversationId = savedConversationId || currentId;
   const filename = req.destination.replace(/[\\/:*?"<>|\s]+/g, "-") || "waypoint";
+  const packingKey = `${req.destination}:${req.departure_date}:${req.days}`;
+  const expenseKey = expenseStorageKey(plan);
+
+  useEffect(() => {
+    setPackingState(loadPackingState(plan));
+    setExpenseState(defaultExpenseState(plan));
+  }, [packingKey, expenseKey]);
+
+  const changePackingState = (next: PackingState) => {
+    setPackingState(next);
+    savePackingState(plan, next);
+  };
+
+  const changeExpenseState = (next: ExpenseState) => {
+    setExpenseState(next);
+    saveExpenseState(plan, next);
+  };
 
   const applyMutation = async (action: string, payload: Record<string, unknown>) => {
     if (mutating) return;
     setMutating(true);
     try {
-      const updated = await api.mutatePlan(plan, action, payload, currentId || undefined);
+      const updated = await api.mutatePlan(plan, action, payload, conversationId || undefined);
       updateActivePlan(updated);
     } catch (error) {
       notify((error as Error).message || "行程修改失败", true);
@@ -450,7 +707,7 @@ export function PlanPanel({ plan, onClose, readOnly = false }: { plan: TravelPla
   const adoptVariant = async (variant: TravelPlanDraft, label: string) => {
     setMutating(true);
     try {
-      const updated = await api.mutatePlan(plan, "replace_plan", { plan: variant }, currentId || undefined);
+      const updated = await api.mutatePlan(plan, "replace_plan", { plan: variant }, conversationId || undefined);
       updateActivePlan(updated);
       setCompareOpen(false);
       notify(`已采用${label}`);
@@ -468,7 +725,7 @@ export function PlanPanel({ plan, onClose, readOnly = false }: { plan: TravelPla
       const share = await api.createShare({
         title: `${req.destination} · ${req.days} 天行程`,
         plan,
-        conversation_id: currentId || undefined,
+        conversation_id: conversationId || undefined,
       });
       await navigator.clipboard.writeText(`${window.location.origin}${share.share_url}`);
       notify("已复制只读分享链接");
@@ -476,6 +733,28 @@ export function PlanPanel({ plan, onClose, readOnly = false }: { plan: TravelPla
       notify((error as Error).message || "分享链接复制失败", true);
     } finally {
       setSharing(false);
+    }
+  };
+
+  const saveFormalItinerary = async () => {
+    if (!conversationId || savingFormal) return;
+    setSavingFormal(true);
+    try {
+      const approval = await api.requestItinerarySave(conversationId, {
+        task_id: `itinerary-save-${crypto.randomUUID()}`,
+        title: `${req.destination} · ${req.days} 天行程`,
+        content: plan,
+      });
+      const result = await api.decideApproval(approval.id, "approve");
+      const version = Number(result.applied?.version) || savedVersion || undefined;
+      if (version) openPlan(plan, { version, conversationId });
+      window.dispatchEvent(new Event("waypoint:itineraries-changed"));
+      notify(version ? `已保存正式行程 v${version}` : "已保存正式行程");
+      setSaveDialogOpen(false);
+    } catch (error) {
+      notify((error as Error).message || "保存正式行程失败", true);
+    } finally {
+      setSavingFormal(false);
     }
   };
 
@@ -505,6 +784,8 @@ export function PlanPanel({ plan, onClose, readOnly = false }: { plan: TravelPla
     { id: "timeline", label: "行程", icon: ListOrdered },
     { id: "map", label: "地图", icon: MapIcon },
     { id: "sources", label: "依据", icon: Database },
+    { id: "packing", label: "清单", icon: ListChecks },
+    { id: "expenses", label: "记账", icon: Wallet },
   ];
 
   return (
@@ -515,6 +796,7 @@ export function PlanPanel({ plan, onClose, readOnly = false }: { plan: TravelPla
           <p className="text-xs uppercase tracking-widest text-sun-600 dark:text-sun-400">{readOnly ? "只读分享" : "行程草稿"}</p>
           <h2 className="mt-0.5 truncate font-display text-xl font-semibold">
             {req.destination} · {req.days} 天
+            {savedVersion != null && <span className="ml-2 inline-flex align-middle rounded-full bg-sun-100 px-2 py-0.5 font-sans text-[10px] font-medium text-sun-700 dark:bg-sun-500/15 dark:text-sun-300">v{savedVersion}</span>}
           </h2>
           <p className="text-xs text-ink-400">
             {formatDate(req.departure_date)} 出发
@@ -531,6 +813,11 @@ export function PlanPanel({ plan, onClose, readOnly = false }: { plan: TravelPla
             <button className="btn-ghost h-9 gap-1 px-2 text-xs" onClick={() => void openComparison()} disabled={comparing} title="比较当前方案与轻松版、省钱版">
               {comparing ? <Loader2 className="h-4 w-4 animate-spin" /> : <GitCompareArrows className="h-4 w-4" />}
               方案对比
+            </button>
+          )}
+          {token && !readOnly && (
+            <button className="btn-ghost h-9 gap-1 px-2 text-xs" onClick={() => setSaveDialogOpen(true)} disabled={!savedConversationId && !currentId} title="需关联当前会话才能保存正式行程">
+              <Save className="h-4 w-4" />保存正式行程
             </button>
           )}
           <button
@@ -625,14 +912,30 @@ export function PlanPanel({ plan, onClose, readOnly = false }: { plan: TravelPla
             </div>
             <div className="min-h-0 flex-1">
               <Suspense fallback={<div className="skeleton h-full w-full rounded-2xl" />}>
-                <PlanMap plan={plan} focusDay={focusDay} focusStop={focusStop} readOnly={readOnly} />
+                <PlanMap plan={plan} focusDay={focusDay} focusStop={focusStop} readOnly={readOnly} conversationId={conversationId} />
               </Suspense>
             </div>
           </div>
         )}
         {tab === "sources" && <Sources plan={plan} />}
+        {tab === "packing" && <PackingTab key={packingKey} plan={plan} state={packingState} onChange={changePackingState} />}
+        {tab === "expenses" && <ExpenseTab key={expenseKey} plan={plan} state={expenseState} onChange={changeExpenseState} notify={notify} />}
       </div>
     </aside>
+    {saveDialogOpen && (
+      <div className="fixed inset-0 z-[1250] flex items-center justify-center bg-ink-950/50 p-4" role="dialog" aria-modal="true" aria-labelledby="save-itinerary-title">
+        <div className="w-full max-w-sm rounded-2xl bg-white p-5 shadow-float dark:bg-ink-900">
+          <h3 id="save-itinerary-title" className="text-lg font-semibold">保存正式行程</h3>
+          <p className="mt-2 text-sm leading-6 text-ink-500 dark:text-ink-300">确认将当前草稿保存为正式行程？再次保存会新增一个版本。</p>
+          <div className="mt-5 flex justify-end gap-2">
+            <button className="btn-ghost h-9 px-3 text-sm" onClick={() => setSaveDialogOpen(false)} disabled={savingFormal}>取消</button>
+            <button className="btn-primary h-9 px-3 text-sm" onClick={() => void saveFormalItinerary()} disabled={savingFormal || (!savedConversationId && !currentId)}>
+              {savingFormal ? <Loader2 className="h-4 w-4 animate-spin" /> : <Check className="h-4 w-4" />}确认保存
+            </button>
+          </div>
+        </div>
+      </div>
+    )}
     {compareOpen && (
       <div className="fixed inset-0 z-[1200] flex items-center justify-center bg-ink-950/50 p-4" role="dialog" aria-modal="true" aria-labelledby="plan-compare-title">
         <div className="max-h-[90vh] w-full max-w-6xl overflow-y-auto rounded-2xl bg-white p-5 shadow-float dark:bg-ink-900">
