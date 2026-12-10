@@ -12,6 +12,14 @@ export interface CostEstimate {
   unknown: number;
 }
 
+export function budgetStatus(cost: Pick<CostEstimate, "total" | "unknown">, budget: number): string {
+  if (cost.total > budget) {
+    const over = `超出 ¥${Math.round(cost.total - budget).toLocaleString()}`;
+    return cost.unknown ? `${over}（另有 ${cost.unknown} 处价格待确认）` : over;
+  }
+  return cost.unknown ? `已知费用在预算内（另有 ${cost.unknown} 处价格待确认）` : "在预算内";
+}
+
 /**
  * 按行程里已有的价格直接算，不经过模型：门票和餐饮按人头，住宿按晚（一间房）。
  * 价格来自地点库快照，只作参考。

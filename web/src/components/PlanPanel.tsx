@@ -18,7 +18,7 @@ import {
 import type { TimeSlot, TravelPlanDraft, WorkerName } from "@/api/types";
 import { useChat } from "@/store/chat";
 import { DAY_COLORS } from "@/lib/places";
-import { estimateCost } from "@/lib/cost";
+import { budgetStatus, estimateCost } from "@/lib/cost";
 import { PERIOD_LABELS, WORKER_LABELS, formatDate, money, splitNotes, weatherIcon } from "@/lib/format";
 
 const PlanMap = lazy(() => import("./PlanMap").then((m) => ({ default: m.PlanMap })));
@@ -87,7 +87,7 @@ function Slot({ slot, first, onReplace }: { slot: TimeSlot; first: boolean; onRe
 
 function CostCard({ plan }: { plan: TravelPlanDraft }) {
   const cost = estimateCost(plan);
-  if (!cost.total) return null;
+  if (!cost.total && !cost.unknown) return null;
   const budget = plan.requirement.budget;
   const over = budget ? cost.total - budget : 0;
   const rows = [
@@ -105,7 +105,7 @@ function CostCard({ plan }: { plan: TravelPlanDraft }) {
       </div>
       {budget ? (
         <p className={clsx("mt-1 text-right text-xs", over > 0 ? "text-red-500" : "text-moss-600 dark:text-moss-400")}>
-          预算 ¥{Math.round(budget).toLocaleString()} · {over > 0 ? `超出 ¥${Math.round(over).toLocaleString()}` : "在预算内"}
+          预算 ¥{Math.round(budget).toLocaleString()} · {budgetStatus(cost, budget)}
         </p>
       ) : null}
       <div className="mt-3 grid grid-cols-3 gap-2 text-center">
@@ -118,7 +118,7 @@ function CostCard({ plan }: { plan: TravelPlanDraft }) {
       </div>
       <p className="mt-2 text-[11px] leading-4 text-ink-400">
         按 {cost.people} 人计，住宿按一间房；不含城际交通和市内打车
-        {cost.unknown ? `，另有 ${cost.unknown} 处没有价格数据` : ""}。价格来自数据快照，仅供参考。
+        {cost.unknown && !budget ? `，另有 ${cost.unknown} 处没有价格数据` : ""}。价格来自数据快照，仅供参考。
       </p>
     </div>
   );
@@ -206,6 +206,16 @@ const STATUS_TEXT: Record<string, string> = {
   failed: "失败",
 };
 
+function localizedSummary(summary: string): string {
+  if (summary === "Domain subagent execution failed.") return "领域子 Agent 执行失败。";
+  const candidates = summary.match(/^(\d+) evidence-governed candidates? retained\.$/);
+  if (candidates) return `已核验 ${candidates[1]} 个候选`;
+  const evidence = summary.match(/^(\d+) evidence items? retained; no evidence-bound claims retained\.$/);
+  if (evidence) return `保留 ${evidence[1]} 条证据，未保留有证据支持的结论`;
+  if (summary === "No evidence-governed claims retained.") return "未保留有证据支持的结论";
+  return summary;
+}
+
 function Sources({ plan }: { plan: TravelPlanDraft }) {
   return (
     <div className="space-y-3">
@@ -225,7 +235,7 @@ function Sources({ plan }: { plan: TravelPlanDraft }) {
               </span>
             </span>
           </summary>
-          <p className="mt-3 text-sm text-ink-500 dark:text-ink-300">{result.summary}</p>
+          <p className="mt-3 text-sm text-ink-500 dark:text-ink-300">{localizedSummary(result.summary)}</p>
           <ul className="mt-3 space-y-2">
             {result.evidence.slice(0, 6).map((item, index) => (
               <li key={index} className="rounded-lg bg-ink-50 p-2.5 text-xs leading-5 text-ink-500 dark:bg-ink-800 dark:text-ink-300">

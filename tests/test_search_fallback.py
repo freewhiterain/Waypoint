@@ -44,6 +44,33 @@ async def test_all_sources_failing_raises_a_service_error():
         await search_module.FallbackSearchAdapter([_Adapter("a", fail=True)]).search("q")
 
 
+@pytest.mark.asyncio
+async def test_empty_search_results_fall_through_to_later_adapters():
+    class Empty(_Adapter):
+        async def search(self, query, max_results=5):
+            self.calls.append((query, max_results))
+            return []
+
+    empty, next_source = Empty("empty"), _Adapter("next")
+
+    results = await search_module.FallbackSearchAdapter([empty, next_source]).search("西安 景点", 3)
+
+    assert [item.content for item in results] == ["next:西安 景点"]
+    assert empty.calls == [("西安 景点", 3)] and next_source.calls == [("西安 景点", 3)]
+
+
+@pytest.mark.asyncio
+async def test_all_successful_searches_returning_empty_results_returns_empty_list():
+    class Empty(_Adapter):
+        async def search(self, query, max_results=5):
+            self.calls.append((query, max_results))
+            return []
+
+    results = await search_module.FallbackSearchAdapter([Empty("a"), Empty("b")]).search("q")
+
+    assert results == []
+
+
 @pytest.mark.parametrize(
     ("tavily", "searxng", "expected"),
     [("", "", None), ("key", "", ["TavilySearchAdapter"]), ("key", "http://s", ["TavilySearchAdapter", "SearxngSearchAdapter"])],

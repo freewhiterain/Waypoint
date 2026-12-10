@@ -34,6 +34,8 @@ export interface TripCall {
   values: TripValues;
   /** 对话里记下的、会带进这次规划的修改意见（不去的地点、轻松的天）。 */
   revisions: string[];
+  /** 只有明确避开地点或调整某天节奏时，才按修改需求的口吻提示。 */
+  isRevision: boolean;
   /** 第一次出现时缺的槽位：卡片只问这些；为空表示三项都齐，直接显示确认。 */
   askFields: (keyof TripValues)[];
   status: TripStatus;
@@ -94,6 +96,7 @@ interface State {
 
 // 当前问答流的中止器；同一时间只有一轮问答在跑（busy 保证）。
 let currentController: AbortController | null = null;
+let historySeq = 0;
 
 const uid = () => Math.random().toString(36).slice(2) + Date.now().toString(36);
 
@@ -120,16 +123,21 @@ function tripFromCall(callId: string, args: Record<string, any> | undefined): Tr
     days: initial.days == null ? "" : String(initial.days),
   };
   const context = args?.requirement_context || {};
+  const avoidPlaces = (context.avoid_places as string[] | undefined) || [];
+  const relaxedDays = (context.relaxed_days as number[] | undefined) || [];
   const revisions = [
     ...((context.must_visit as string[] | undefined) || []).map((place) => `必去 ${place}`),
     ...(context.budget ? [`预算 ¥${Math.round(Number(context.budget)).toLocaleString()}`] : []),
-    ...((context.avoid_places as string[] | undefined) || []).map((place) => `不去 ${place}`),
-    ...((context.relaxed_days as number[] | undefined) || []).map((day) => `第 ${day} 天轻松些`),
+    ...avoidPlaces.map((place) => `不去 ${place}`),
+    ...relaxedDays.map((day) => `第 ${day} 天轻松些`),
+    ...((context.food_preferences as string[] | undefined) || []),
+    ...((context.styles as string[] | undefined) || []),
   ];
   return {
     callId,
     values,
     revisions,
+    isRevision: avoidPlaces.length > 0 || relaxedDays.length > 0,
     askFields: TRIP_FIELDS.filter((field) => tripFieldError(field, values)),
     status: "pending",
     recommendation: "",
@@ -287,9 +295,12 @@ export const useChat = create<State>((set, get) => {
     },
 
     logout() {
+      historySeq += 1;
+      currentController?.abort();
+      currentController = null;
       setAuthToken("");
       saveSession("", null);
-      set({ token: "", user: null, conversations: [], currentId: null, messages: [], activePlan: null });
+      set({ token: "", user: null, conversations: [], currentId: null, messages: [], activePlan: null, busy: false, canStop: false, loadingHistory: false });
     },
 
     async loadConversations() {
@@ -299,23 +310,25 @@ export const useChat = create<State>((set, get) => {
 
     async selectConversation(id) {
       if (get().busy) return;
+      const requestSeq = ++historySeq;
       set({ currentId: id, loadingHistory: true, messages: [], activePlan: null });
       try {
         const data = await api.history(id);
-        if (get().currentId !== id) return;
+        if (requestSeq !== historySeq || get().currentId !== id) return;
         const messages = rebuild(data.messages);
         const lastPlan = [...messages].reverse().find((m) => m.plan)?.plan || null;
         set({ messages, activePlan: lastPlan });
       } catch (error) {
-        get().notify((error as Error).message, true);
+        if (requestSeq === historySeq && get().currentId === id) get().notify((error as Error).message, true);
       } finally {
-        set({ loadingHistory: false });
+        if (requestSeq === historySeq) set({ loadingHistory: false });
       }
     },
 
     startNew() {
       if (get().busy) return;
-      set({ currentId: null, messages: [], activePlan: null });
+      historySeq += 1;
+      set({ currentId: null, messages: [], activePlan: null, loadingHistory: false });
     },
 
     async renameConversation(id, title) {
@@ -401,6 +414,7 @@ export const useChat = create<State>((set, get) => {
       patchTrip(messageId, { status: "submitting", error: "", values, notes: notes.trim() });
 
       const planId = uid();
+      let receivedResult = false;
       set((state) => ({
         messages: [...state.messages, { id: planId, role: "assistant", content: "", streaming: true, activities: [], research: {} }],
       }));
@@ -421,6 +435,7 @@ export const useChat = create<State>((set, get) => {
             if (event.type.startsWith("subagent_") || event.type === "evidence_collected") {
               applyResearch(planId, event);
             } else if (event.type === "result") {
+              receivedResult = true;
               const plan = (event.payload?.result || event.result) as TravelPlanDraft | undefined;
               if (plan?.itinerary && hasPlaces(plan)) {
                 patchMessage(planId, (m) => ({ ...m, plan }));
@@ -434,6 +449,7 @@ export const useChat = create<State>((set, get) => {
             }
           },
         );
+        if (!receivedResult) throw new Error("规划连接中断，请重试");
       } catch (error) {
         patchTrip(messageId, { status: "pending", error: (error as Error).message });
         set((state) => ({ messages: state.messages.filter((m) => m.id !== planId) }));

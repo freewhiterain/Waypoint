@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { estimateCost } from "./cost";
+import { budgetStatus, estimateCost } from "./cost";
 import { day, hotels, plan, slot } from "@/test/fixtures";
 
 // 规则与 app/agents/trip_cost.py 一致，用例对应 tests/test_budget.py。
@@ -67,5 +67,16 @@ describe("estimateCost", () => {
 
   it("an empty itinerary is all zeros", () => {
     expect(estimateCost(plan([]))).toMatchObject({ total: 0, nights: 0, unknown: 0 });
+  });
+});
+
+describe("budgetStatus", () => {
+  it("qualifies an under-budget estimate when some prices are unknown", () => {
+    expect(budgetStatus({ total: 80, unknown: 2 }, 100)).toBe("已知费用在预算内（另有 2 处价格待确认）");
+    expect(budgetStatus({ total: 0, unknown: 2 }, 100)).toBe("已知费用在预算内（另有 2 处价格待确认）");
+  });
+
+  it("keeps the plain under-budget wording when all prices are known", () => {
+    expect(budgetStatus({ total: 80, unknown: 0 }, 100)).toBe("在预算内");
   });
 });

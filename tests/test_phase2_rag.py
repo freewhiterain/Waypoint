@@ -56,6 +56,18 @@ def test_bm25_only_retrieval_runs_without_vector_service():
     assert result[0].metadata["chunk_id"] == "chengdu"
 
 
+def test_bm25_retrieval_drops_documents_with_no_keyword_score():
+    matched = Document(page_content="成都熊猫基地", metadata={"chunk_id": "match"})
+    unrelated = Document(page_content="东京晴空塔", metadata={"chunk_id": "unrelated"})
+    retriever = HybridRetriever(None, [matched, unrelated], k=2)
+    retriever._bm25_scores = lambda _tokens: [1.0, 0.0]
+    retriever._bigram_scores = lambda _tokens: [0.0, 0.0]
+
+    result = retriever.retrieve("成都")
+
+    assert [item.metadata["chunk_id"] for item in result] == ["match"]
+
+
 def test_evidence_freshness_and_conflict_detection():
     now = datetime.now(timezone.utc)
     stale = Evidence(

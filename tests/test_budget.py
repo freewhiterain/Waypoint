@@ -9,8 +9,9 @@ from app.agents.itinerary.planner import plan_itinerary
 from app.agents.trip_cost import estimate_trip_cost, hotel_price
 from app.evaluation.plan_checks import check_plan
 from app.places.catalog import PlaceCatalog
-from app.schemas.planning import CandidateOption, ItineraryDay, TimeSlot, TravelRequirement, WorkerResult
+from app.schemas.planning import CandidateOption, ItineraryDay, TimeSlot, TravelPlanDraft, TravelRequirement, WorkerResult
 from app.schemas.slots import SlotUpdate, TripSlots
+from app.services.plan_render import render_plan_markdown
 from app.services.slots import apply_slot_update
 from tests.test_itinerary_planner import LEGS, FakeLLM, chengdu_results
 from tests.test_itinerary_planner import leg as leg_to
@@ -50,6 +51,28 @@ def test_cost_counts_tickets_and_meals_per_person_and_hotel_per_night():
     cost = estimate_trip_cost(requirement, itinerary, hotel_price=300)
 
     assert (cost.tickets, cost.meals, cost.hotel, cost.total, cost.unknown) == (100, 200, 300, 600, 1)
+
+
+def test_markdown_qualifies_an_under_budget_total_when_prices_are_unknown():
+    requirement = TravelRequirement(destination="成都", departure_date=TODAY, days=1, budget=100)
+    itinerary = [ItineraryDay(day=1, date=TODAY, slots=[
+        TimeSlot(period="morning", title="武侯祠", estimated_cost=50),
+        TimeSlot(period="afternoon", title="未查到价格的地点"),
+    ])]
+    draft = TravelPlanDraft(requirement=requirement, itinerary=itinerary, worker_results=[], evidence=[])
+
+    text = render_plan_markdown(draft)
+
+    assert "已知费用在预算内（另有 1 处价格待确认）" in text
+    assert "，在预算内。" not in text
+
+
+def test_markdown_keeps_plain_under_budget_wording_when_prices_are_known():
+    requirement = TravelRequirement(destination="成都", departure_date=TODAY, days=1, budget=100)
+    itinerary = [ItineraryDay(day=1, date=TODAY, slots=[TimeSlot(period="morning", title="武侯祠", estimated_cost=50)])]
+    draft = TravelPlanDraft(requirement=requirement, itinerary=itinerary, worker_results=[], evidence=[])
+
+    assert "，在预算内。" in render_plan_markdown(draft)
 
 
 def test_hotel_price_is_read_from_the_hotel_note():

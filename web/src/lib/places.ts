@@ -8,6 +8,31 @@ export interface Point {
   category: string;
 }
 
+/** Move nearby map markers apart by a small, stable geographic offset. */
+export function deoverlapMarkers(points: Point[], threshold = 0.0005, offset = 0.00045): Point[] {
+  const placed: Point[] = [];
+  const goldenAngle = Math.PI * (3 - Math.sqrt(5));
+
+  for (const point of points) {
+    const overlaps = placed.filter((other) => Math.hypot(point.lat - other.lat, point.lng - other.lng) <= threshold);
+    if (!overlaps.length) {
+      placed.push(point);
+      continue;
+    }
+
+    const ring = Math.ceil(overlaps.length / 8);
+    const radius = offset * ring;
+    const angle = overlaps.length * goldenAngle;
+    placed.push({
+      ...point,
+      lat: point.lat + Math.sin(angle) * radius,
+      lng: point.lng + Math.cos(angle) * radius,
+    });
+  }
+
+  return placed;
+}
+
 export const DAY_COLORS = ["#fb6110", "#2563eb", "#14a37c", "#9333ea", "#e11d48", "#0891b2", "#ca8a04"];
 
 function isFreeActivity(title: string): boolean {

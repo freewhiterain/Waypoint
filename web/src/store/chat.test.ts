@@ -132,9 +132,19 @@ describe("trip form", () => {
       callId: "call-1",
       values: { destination: "成都", departure_date: "", days: "3" },
       revisions: ["必去 武侯祠", "预算 ¥3,000", "不去 锦里", "第 2 天轻松些"],
+      isRevision: true,
       askFields: ["departure_date"],
       status: "pending",
     });
+  });
+
+  it("surfaces food preferences and styles as tags without calling them revisions", async () => {
+    const message = await sendWithTrip({
+      initial_values: {},
+      requirement_context: { food_preferences: ["不吃辣"], styles: ["看雪"] },
+    });
+
+    expect(message.trip).toMatchObject({ revisions: ["不吃辣", "看雪"], isRevision: false });
   });
 
   it("asks nothing when all three fields are already valid", async () => {
@@ -162,7 +172,7 @@ describe("submitTrip: planning stream", () => {
   }
 
   it("posts the form values with trimmed notes", async () => {
-    await submit([], "  不吃辣 ");
+    await submit([{ type: "result" }], "  不吃辣 ");
     const body = posted.find((p) => p.url.includes("/tools/call-1/result"))!.body;
     expect(body.result).toMatchObject({ destination: "成都", days: 2, notes: "不吃辣" });
   });
@@ -175,6 +185,7 @@ describe("submitTrip: planning stream", () => {
       { type: "subagent_completed", payload: { worker: "food", status: "completed" } },
       { type: "subagent_completed", payload: { worker: "hotel", status: "unavailable", evidence_count: 0 } },
       { type: "subagent_started", payload: {} },
+      { type: "result" },
     ]);
     expect(lastMessage().research).toEqual({
       food: { worker: "food", status: "completed", evidence: 4 },
@@ -195,6 +206,16 @@ describe("submitTrip: planning stream", () => {
     await submit([{ type: "token", content: "这几天适合随意逛" }, { type: "result", result: freeOnlyPlan }]);
     expect(lastMessage().plan).toBeUndefined();
     expect(useChat.getState().activePlan).toBeNull();
+  });
+
+  it("treats a normally ended stream without a result event as interrupted", async () => {
+    const tripId = await submit([]);
+    const { messages, busy } = useChat.getState();
+
+    expect(messages.at(-1)?.id).toBe(tripId);
+    expect(messages.filter((message) => message.role === "assistant")).toHaveLength(1);
+    expect(messages.find((message) => message.id === tripId)?.trip).toMatchObject({ status: "pending", error: "规划连接中断，请重试" });
+    expect(busy).toBe(false);
   });
 
   it("an error event puts the form back with the error and drops the plan message", async () => {
@@ -273,5 +294,60 @@ describe("selectConversation: rebuilding history", () => {
     expect(messages[2].activities.map((a) => a.tool)).toEqual(["search_travel_knowledge"]);
     expect(messages[2].plan).toEqual(concretePlan);
     expect(activePlan).toEqual(concretePlan);
+  });
+
+  it("ignores stale history responses and keeps loading while the newest request is pending", async () => {
+    const pending = new Map<string, (response: Response) => void>();
+    vi.mocked(fetch).mockImplementation((url) => {
+      const id = String(url).split("/").pop()!;
+      return new Promise<Response>((resolve) => pending.set(id, resolve));
+    });
+    const response = (id: string) => new Response(JSON.stringify({
+      conversation: { id },
+      messages: [{ id: `${id}-message`, role: "user", content: id, created_at: "", extra_info: null }],
+    }));
+
+    const first = useChat.getState().selectConversation("first");
+    const second = useChat.getState().selectConversation("second");
+    const newest = useChat.getState().selectConversation("newest");
+
+    pending.get("first")!(response("first"));
+    await first;
+    expect(useChat.getState().loadingHistory).toBe(true);
+    expect(useChat.getState().messages).toEqual([]);
+
+    pending.get("newest")!(response("newest"));
+    await newest;
+    pending.get("second")!(response("second"));
+    await second;
+
+    expect(useChat.getState()).toMatchObject({
+      currentId: "newest",
+      loadingHistory: false,
+      messages: [{ id: "newest-message", content: "newest" }],
+    });
+  });
+
+  it("aborts the current stream and clears transient state on logout", async () => {
+    let resolvePost!: (response: Response) => void;
+    let signal: AbortSignal | null | undefined;
+    const postResponse = new Promise<Response>((resolve) => { resolvePost = resolve; });
+    vi.mocked(fetch).mockImplementation(async (_url, init) => {
+      if (init?.method === "POST") {
+        signal = init.signal;
+        return postResponse;
+      }
+      return new Response("[]", { status: 200 });
+    });
+
+    const sending = useChat.getState().send("继续规划");
+    await vi.waitFor(() => expect(signal).toBeDefined());
+    useChat.setState({ loadingHistory: true });
+    useChat.getState().logout();
+
+    expect(signal?.aborted).toBe(true);
+    expect(useChat.getState()).toMatchObject({ busy: false, canStop: false, loadingHistory: false });
+    resolvePost(sse([]));
+    await sending;
   });
 });

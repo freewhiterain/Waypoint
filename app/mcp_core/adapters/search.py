@@ -256,15 +256,21 @@ class FallbackSearchAdapter:
         if self.cache is not None and (cached := await self.cache.get(query, max_results)) is not None:
             return cached
         last_error: Exception | None = None
+        succeeded = False
         for adapter in self.adapters:
             try:
                 results = await adapter.search(query, max_results)
             except Exception as exc:
                 last_error = exc
                 continue
+            succeeded = True
+            if not results:
+                continue
             if self.cache is not None:
                 await self.cache.set(query, max_results, results)
             return results
+        if succeeded:
+            return []
         raise ExternalServiceError(f"所有搜索源都不可用：{type(last_error).__name__ if last_error else '未配置'}")
 
 

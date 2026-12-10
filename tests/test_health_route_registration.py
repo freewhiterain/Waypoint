@@ -32,3 +32,83 @@ async def test_basic_health_check_responds_without_external_dependencies():
 
     assert response.status_code == 200
     assert response.json()["status"] == "healthy"
+
+
+@pytest.mark.asyncio
+async def test_health_detail_runs_database_and_redis_probes(monkeypatch):
+    import sys
+    import types
+
+    from app.api.v1 import health
+    from app.config import settings
+    import app.core.checkpointer as checkpointer
+    import app.core.store as store
+    import app.models.base as database
+
+    statements = []
+    calls = []
+
+    class FakeSession:
+        async def __aenter__(self):
+            return self
+
+        async def __aexit__(self, *_args):
+            return False
+
+        async def execute(self, statement):
+            statements.append(str(statement))
+
+    class FakeRedis:
+        async def ping(self):
+            calls.append("PING")
+            return True
+
+        async def aclose(self):
+            calls.append("CLOSE")
+
+    redis_asyncio = types.ModuleType("redis.asyncio")
+    redis_asyncio.from_url = lambda url, **kwargs: FakeRedis()
+    redis_package = types.ModuleType("redis")
+    redis_package.asyncio = redis_asyncio
+    monkeypatch.setitem(sys.modules, "redis", redis_package)
+    monkeypatch.setitem(sys.modules, "redis.asyncio", redis_asyncio)
+    monkeypatch.setattr(database, "async_session_maker", lambda: FakeSession())
+    monkeypatch.setattr(settings, "redis_host", "redis.example")
+    monkeypatch.setattr(checkpointer, "get_checkpointer", _ready)
+    monkeypatch.setattr(store, "get_store", _ready)
+
+    result = await health.health_detail()
+
+    assert statements == ["SELECT 1"]
+    assert calls == ["PING", "CLOSE"]
+    assert result == {
+        "status": "healthy",
+        "components": {"database": "ready", "redis": "ready", "checkpointer": "ready", "store": "ready"},
+    }
+
+
+@pytest.mark.asyncio
+async def test_health_detail_reports_database_failure_and_unconfigured_redis(monkeypatch):
+    from app.api.v1 import health
+    from app.config import settings
+    import app.core.checkpointer as checkpointer
+    import app.core.store as store
+    import app.models.base as database
+
+    def unavailable_session():
+        raise ConnectionError("database unavailable")
+
+    monkeypatch.setattr(database, "async_session_maker", unavailable_session)
+    monkeypatch.setattr(settings, "redis_host", "")
+    monkeypatch.setattr(checkpointer, "get_checkpointer", _ready)
+    monkeypatch.setattr(store, "get_store", _ready)
+
+    result = await health.health_detail()
+
+    assert result["status"] == "degraded"
+    assert result["components"]["database"] == "unavailable"
+    assert result["components"]["redis"] == "not_configured"
+
+
+async def _ready():
+    return object()

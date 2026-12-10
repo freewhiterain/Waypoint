@@ -37,12 +37,14 @@ export function TripCard({ messageId, trip, interactive }: { messageId: string; 
 
   if (trip.status === "completed" || !interactive) {
     return (
-      <div className="inline-flex items-center gap-2 rounded-full border border-moss-500/30 bg-moss-500/10 px-3.5 py-1.5 text-sm text-moss-600 dark:text-moss-400">
-        <Check className="h-4 w-4" />
-        {trip.status === "completed" ? `已确认：${summary}` : `需求表单：${summary || "未填写"}`}
-        {trip.revisions.length > 0 && <span className="text-sun-600 dark:text-sun-300">· {trip.revisions.join(" · ")}</span>}
+      <div className="inline-flex max-w-full flex-wrap items-center gap-2 rounded-2xl border border-moss-500/30 bg-moss-500/10 px-3.5 py-1.5 text-sm text-moss-600 dark:text-moss-400">
+        <Check className="h-4 w-4 shrink-0" />
+        <span className="whitespace-nowrap">{trip.status === "completed" ? `已确认：${summary}` : `需求表单：${summary || "未填写"}`}</span>
+        {trip.revisions.map((item, index) => (
+          <span key={`${item}-${index}`} className="whitespace-nowrap text-sun-600 dark:text-sun-300">· {item}</span>
+        ))}
         {trip.notes && (
-          <span className="max-w-[16rem] truncate text-ink-500 dark:text-ink-300" title={trip.notes}>
+          <span className="max-w-[16rem] truncate whitespace-nowrap text-ink-500 dark:text-ink-300" title={trip.notes}>
             · 补充：{trip.notes}
           </span>
         )}
@@ -98,9 +100,11 @@ export function TripCard({ messageId, trip, interactive }: { messageId: string; 
 
         {trip.revisions.length > 0 && (
           <div className="flex flex-wrap items-center gap-1.5">
-            <span className="text-xs text-ink-400">会按你的修改重新规划：</span>
-            {trip.revisions.map((item) => (
-              <span key={item} className="rounded-full bg-sun-50 px-2.5 py-1 text-xs text-sun-700 dark:bg-sun-500/10 dark:text-sun-300">
+            <span className="text-xs text-ink-400">
+              {trip.isRevision ? "会按你的修改重新规划：" : "已记下的偏好与要求："}
+            </span>
+            {trip.revisions.map((item, index) => (
+              <span key={`${item}-${index}`} className="rounded-full bg-sun-50 px-2.5 py-1 text-xs text-sun-700 dark:bg-sun-500/10 dark:text-sun-300">
                 {item}
               </span>
             ))}

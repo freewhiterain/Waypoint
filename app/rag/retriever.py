@@ -99,9 +99,9 @@ class HybridRetriever:
         bigram_bonus = self._bigram_scores(query_tokens)
         bm25_scores = [score + bigram_bonus[i] for i, score in enumerate(bm25_scores)]
         bm25_top_indices = sorted(
-            range(len(bm25_scores)),
+            (i for i, score in enumerate(bm25_scores) if score > 0),
             key=lambda i: bm25_scores[i],
-            reverse=True
+            reverse=True,
         )[:pool_size]
         bm25_docs = [(self.documents[i], bm25_scores[i]) for i in bm25_top_indices]
         app_logger.debug(f"BM25 检索到 {len(bm25_docs)} 个候选")

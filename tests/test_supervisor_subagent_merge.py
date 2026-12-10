@@ -1,10 +1,12 @@
 from datetime import date
+from types import SimpleNamespace
 
 import pytest
 
 from app.agents.planner import create_research_plan, parallel_groups
 from app.agents.subagents.registry import SubagentRegistry
 from app.agents.supervisor import (
+    _governed_summary,
     _subagent_response_to_worker_result,
     merge_worker_results,
     run_travel_planning,
@@ -66,6 +68,24 @@ def test_worker_result_summary_uses_only_governed_claims():
 
     assert result.summary == "Supported museum fact."
     assert "Unsupported" not in result.summary
+
+
+def test_governed_fallback_summaries_are_localized():
+    response = SubagentResponse(task_id="task-a", worker="attractions", status="partial")
+
+    candidate_summary = _governed_summary(
+        response,
+        SimpleNamespace(claims=[], candidates=[object(), object()], evidence=[]),
+    )
+    evidence_summary = _governed_summary(
+        response,
+        SimpleNamespace(claims=[], candidates=[], evidence=[object()]),
+    )
+    empty_summary = _governed_summary(response, SimpleNamespace(claims=[], candidates=[], evidence=[]))
+
+    assert candidate_summary == "已核验 2 个候选"
+    assert evidence_summary == "保留 1 条证据，未保留有证据支持的结论"
+    assert empty_summary == "未保留有证据支持的结论"
 
 
 def test_failed_worker_result_summary_uses_fixed_non_factual_text():

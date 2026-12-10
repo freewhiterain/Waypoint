@@ -16,6 +16,7 @@ const trip = (patch: Partial<TripCall> = {}): TripCall => ({
   callId: "c",
   values: { destination: "成都", departure_date: future(), days: "3" },
   revisions: [],
+  isRevision: false,
   askFields: [],
   status: "pending",
   recommendation: "",
@@ -45,13 +46,23 @@ describe("TripCard", () => {
   });
 
   it("the collapsed summary shows the submitted notes", () => {
-    render(<TripCard messageId="m1" trip={trip({ status: "completed", notes: "带老人别太累" })} interactive />);
+    const { container } = render(<TripCard messageId="m1" trip={trip({ status: "completed", notes: "带老人别太累" })} interactive />);
     expect(screen.getByText(/已确认：成都/)).toBeTruthy();
     expect(screen.getByText("· 补充：带老人别太累")).toBeTruthy();
+    expect((container.firstChild as HTMLElement).className).toContain("flex-wrap");
+    expect((container.firstChild as HTMLElement).className).toContain("rounded-2xl");
   });
 
   it("shows revisions carried into the plan", () => {
-    render(<TripCard messageId="m1" trip={trip({ revisions: ["不去 锦里"] })} interactive />);
+    render(<TripCard messageId="m1" trip={trip({ revisions: ["不去 锦里"], isRevision: true })} interactive />);
     expect(screen.getByText("不去 锦里")).toBeTruthy();
+    expect(screen.getByText("会按你的修改重新规划：")).toBeTruthy();
+  });
+
+  it("shows captured food and style preferences with the initial-plan wording", () => {
+    render(<TripCard messageId="m1" trip={trip({ revisions: ["不吃辣", "看雪"] })} interactive />);
+    expect(screen.getByText("不吃辣")).toBeTruthy();
+    expect(screen.getByText("看雪")).toBeTruthy();
+    expect(screen.getByText("已记下的偏好与要求：")).toBeTruthy();
   });
 });

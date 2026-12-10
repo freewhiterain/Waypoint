@@ -141,13 +141,11 @@ def _governed_summary(response: SubagentResponse, reviewed) -> str:
         return " ".join(claim.text for claim in reviewed.claims)
     if reviewed.candidates:
         candidate_count = len(reviewed.candidates)
-        noun = "candidate" if candidate_count == 1 else "candidates"
-        return f"{candidate_count} evidence-governed {noun} retained."
+        return f"已核验 {candidate_count} 个候选"
     if reviewed.evidence:
         evidence_count = len(reviewed.evidence)
-        noun = "evidence item" if evidence_count == 1 else "evidence items"
-        return f"{evidence_count} {noun} retained; no evidence-bound claims retained."
-    return "No evidence-governed claims retained."
+        return f"保留 {evidence_count} 条证据，未保留有证据支持的结论"
+    return "未保留有证据支持的结论"
 
 
 def _coerce_subagent_response(result: Any) -> SubagentResponse:

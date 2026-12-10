@@ -56,10 +56,16 @@ def user_facing_warnings(warnings: list[str]) -> list[str]:
 def _budget_line(draft: TravelPlanDraft) -> str:
     cost = estimate_trip_cost(draft.requirement, draft.itinerary, hotel_price(draft.itinerary, draft.worker_results))
     budget = draft.requirement.budget or 0
-    verdict = "在预算内" if cost.total <= budget else f"超出 {cost.total - budget:.0f} 元"
+    if cost.total > budget:
+        verdict = f"超出 {cost.total - budget:.0f} 元"
+        if cost.unknown:
+            verdict += f"（另有 {cost.unknown} 处价格待确认）"
+    elif cost.unknown:
+        verdict = f"已知费用在预算内（另有 {cost.unknown} 处价格待确认）"
+    else:
+        verdict = "在预算内"
     parts = f"门票 {cost.tickets:.0f} · 餐饮 {cost.meals:.0f} · 住宿 {cost.hotel:.0f}"
-    missing = f"，另有 {cost.unknown} 处没有价格" if cost.unknown else ""
-    return f"**预算**：{budget:.0f} 元，预计约 {cost.total:.0f} 元（{parts}{missing}），{verdict}。不含往返交通。"
+    return f"**预算**：{budget:.0f} 元，预计约 {cost.total:.0f} 元（{parts}），{verdict}。不含往返交通。"
 
 
 def has_concrete_places(draft: TravelPlanDraft) -> bool:

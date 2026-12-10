@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { dayRoutes, hasPlaces, hotelName, missingStops } from "./places";
+import { dayRoutes, deoverlapMarkers, hasPlaces, hotelName, missingStops } from "./places";
 import { day, plan, slot } from "@/test/fixtures";
 import type { WorkerResult } from "@/api/types";
 
@@ -37,6 +37,26 @@ describe("hotelName / dayRoutes", () => {
       ["桔子酒店", "锦里"],
     ]);
     expect(hotelName(undefined)).toBeUndefined();
+  });
+});
+
+describe("deoverlapMarkers", () => {
+  it("moves nearby markers by a stable small offset and leaves distant markers alone", () => {
+    const markers = [
+      { name: "hotel", lat: 30, lng: 104, category: "hotel" },
+      { name: "stop", lat: 30, lng: 104, category: "attractions" },
+      { name: "nearby", lat: 30.0001, lng: 104, category: "attractions" },
+      { name: "distant", lat: 30.01, lng: 104, category: "attractions" },
+    ];
+
+    const placed = deoverlapMarkers(markers);
+
+    expect(placed[0]).toEqual(markers[0]);
+    expect(Math.hypot(placed[1].lat - markers[1].lat, placed[1].lng - markers[1].lng)).toBeCloseTo(0.00045, 5);
+    expect(placed[2]).not.toEqual(markers[2]);
+    expect(placed[1]).not.toEqual(placed[2]);
+    expect(placed[3]).toEqual(markers[3]);
+    expect(deoverlapMarkers(markers)).toEqual(placed);
   });
 });
 

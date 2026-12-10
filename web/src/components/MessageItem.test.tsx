@@ -10,6 +10,7 @@ const trip: TripCall = {
   callId: "c",
   values: { destination: "成都", departure_date: "", days: "3" },
   revisions: [],
+  isRevision: false,
   askFields: ["departure_date"],
   status: "pending",
   recommendation: "",
