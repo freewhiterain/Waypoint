@@ -1,18 +1,20 @@
-"""Tavily 搜索 MCP Server；返回结构化 Evidence。"""
+"""联网搜索 MCP Server，返回结构化 Evidence。"""
 
 from fastmcp import FastMCP
 
-from app.mcp_core.adapters.search import TavilySearchAdapter
+from app.mcp_core.adapters.search import default_search_adapter
 from app.mcp_core.reliability import ExternalServiceError
 
 mcp = FastMCP("搜索服务")
-adapter = TavilySearchAdapter()
+adapter = default_search_adapter()
 
 
 @mcp.tool()
 async def web_search(query: str, max_results: int = 5) -> dict:
     """执行只读网络搜索，返回带来源与有效期的 Evidence。"""
     try:
+        if adapter is None:
+            raise ExternalServiceError("未配置搜索服务")
         evidence = await adapter.search(query, max_results)
         return {
             "status": "completed" if evidence else "partial",

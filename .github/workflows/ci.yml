@@ -27,8 +27,6 @@ jobs:
       - name: 安装依赖
         run: |
           python -m pip install --upgrade pip
-          # sentence-transformers 依赖 torch，先装 CPU 版，避免拉 CUDA 大包
-          pip install torch --index-url https://download.pytorch.org/whl/cpu
           pip install -e ".[dev]"
       - name: pytest
         run: python -m pytest -q

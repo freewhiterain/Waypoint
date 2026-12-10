@@ -36,7 +36,7 @@ class Settings(BaseSettings):
     debug: bool = Field(default=False, alias="DEBUG")
     jwt_secret_key: str = Field(
         default="development-only-change-me",
-        alias="JWT_SECRET_KEY",
+        alias="JWT_SECRET_KEY", repr=False,
     )
     enable_external_tools: bool = Field(default=False, alias="ENABLE_EXTERNAL_TOOLS")
     cors_origins: str = Field(
@@ -46,7 +46,7 @@ class Settings(BaseSettings):
 
     # ============== LLM 配置 ==============
     # 供应商无关：换模型只改 .env，不动代码。当前用 DeepSeek 的 OpenAI 兼容接口。
-    llm_api_key: str = Field(default="", alias="LLM_API_KEY")
+    llm_api_key: str = Field(default="", alias="LLM_API_KEY", repr=False)
     llm_model: str = Field(default="deepseek-v4-flash", alias="LLM_MODEL")
     llm_base_url: str = Field(
         default="https://api.deepseek.com",
@@ -61,15 +61,17 @@ class Settings(BaseSettings):
     llm_disable_thinking: bool = Field(default=True, alias="LLM_DISABLE_THINKING")
 
     # ============== Embedding 配置 ==============
-    # 走本地 Ollama，不依赖任何外部 API Key，也不受 LLM 供应商切换影响。
+    # 保留旧安装的 Ollama 默认值。新部署在 .env 中指定云端接口和独立密钥。
     embedding_base_url: str = Field(
         default="http://127.0.0.1:11434/v1",
         alias="EMBEDDING_BASE_URL",
     )
     embedding_model: str = Field(default="qwen3-embedding:4b", alias="EMBEDDING_MODEL")
+    embedding_api_key: str = Field(default="", alias="EMBEDDING_API_KEY", repr=False)
+    embedding_batch_size: int = Field(default=10, ge=1, alias="EMBEDDING_BATCH_SIZE")
 
     # ============== LangSmith 配置 ==============
-    langsmith_api_key: str = Field(default="", alias="LANGSMITH_API_KEY")
+    langsmith_api_key: str = Field(default="", alias="LANGSMITH_API_KEY", repr=False)
     langsmith_project: str = Field(default="travel-planner-dev", alias="LANGSMITH_PROJECT")
     langsmith_tracing: bool = Field(default=False, alias="LANGSMITH_TRACING")
     langsmith_endpoint: str = Field(
@@ -82,16 +84,25 @@ class Settings(BaseSettings):
     postgres_port: int = Field(default=5432, alias="POSTGRES_PORT")
     postgres_db: str = Field(default="ai_travel_db", alias="POSTGRES_DB")
     postgres_user: str = Field(default="travel_user", alias="POSTGRES_USER")
-    postgres_password: str = Field(default="travel123456", alias="POSTGRES_PASSWORD")
+    postgres_password: str = Field(default="travel123456", alias="POSTGRES_PASSWORD", repr=False)
 
     redis_host: str = Field(default="localhost", alias="REDIS_HOST")
     redis_port: int = Field(default=6379, alias="REDIS_PORT")
     redis_db: int = Field(default=0, alias="REDIS_DB")
-    redis_password: str = Field(default="", alias="REDIS_PASSWORD")
+    redis_password: str = Field(default="", alias="REDIS_PASSWORD", repr=False)
 
     # ============== MCP 服务配置 ==============
-    amap_api_key: str = Field(default="", alias="AMAP_API_KEY")
-    tavily_api_key: str = Field(default="", alias="TAVILY_API_KEY")
+    amap_api_key: str = Field(default="", alias="AMAP_API_KEY", repr=False)
+    tavily_api_key: str = Field(default="", alias="TAVILY_API_KEY", repr=False)
+    tavily_search_url: str = Field(default="https://api.tavily.com/search", alias="TAVILY_SEARCH_URL")
+    deepseek_search_api_key: str = Field(default="", alias="DEEPSEEK_SEARCH_API_KEY", repr=False)
+    deepseek_search_url: str = Field(default="https://api.deepseek.com/v1/tools/search", alias="DEEPSEEK_SEARCH_URL")
+    map_tile_url: str = Field(
+        default="https://webrd0{s}.is.autonavi.com/appmaptile?lang=zh_cn&size=1&scale=1&style=8&x={x}&y={y}&z={z}",
+        alias="MAP_TILE_URL",
+    )
+    map_tile_attribution: str = Field(default="© 高德地图", alias="MAP_TILE_ATTRIBUTION")
+    map_tile_subdomains: str = Field(default="1,2,3,4", alias="MAP_TILE_SUBDOMAINS")
     # 自建 SearXNG 元搜索（如 http://127.0.0.1:8080），Tavily 没配或额度用完时作为联网搜索兜底。
     searxng_url: str = Field(default="", alias="SEARXNG_URL")
     # 指定 SearXNG 用哪些引擎。默认组合里谷歌常被限流、必应对中文旅游查询结果很差

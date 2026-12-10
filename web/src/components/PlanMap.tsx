@@ -1,11 +1,9 @@
-import { useEffect, useMemo } from "react";
+import { useEffect, useMemo, useState } from "react";
 import L from "leaflet";
 import { MapContainer, Marker, Polyline, TileLayer, Tooltip, useMap } from "react-leaflet";
 import type { TravelPlanDraft } from "@/api/types";
+import { api, type MapTileConfig } from "@/api/client";
 import { DAY_COLORS, dayRoutes, type Point } from "@/lib/places";
-
-// 高德瓦片：国内访问稳定。坐标系与地点库一致时偏差很小，规划演示足够。
-const TILE_URL = "https://webrd0{s}.is.autonavi.com/appmaptile?lang=zh_cn&size=1&scale=1&style=8&x={x}&y={y}&z={z}";
 
 function icon(label: string, color: string, hotel = false) {
   return L.divIcon({
@@ -27,6 +25,15 @@ function FitBounds({ points }: { points: Point[] }) {
 }
 
 export function PlanMap({ plan, focusDay }: { plan: TravelPlanDraft; focusDay: number | null }) {
+  const [tiles, setTiles] = useState<MapTileConfig | null>();
+  useEffect(() => {
+    let active = true;
+    api.mapTiles().then(
+      (config) => { if (active) setTiles(config); },
+      () => { if (active) setTiles(null); },
+    );
+    return () => { active = false; };
+  }, []);
   const routes = useMemo(() => dayRoutes(plan), [plan]);
   const visible = useMemo(() => (focusDay ? routes.filter((r) => r.day === focusDay) : routes), [routes, focusDay]);
   const allPoints = useMemo(() => visible.flatMap((r) => r.points), [visible]);
@@ -40,9 +47,12 @@ export function PlanMap({ plan, focusDay }: { plan: TravelPlanDraft; focusDay: n
     );
   }
 
+  if (!tiles) {
+    return <p role="status">{tiles === null ? "无法读取底图配置，请重新打开地图。" : "正在加载地图…"}</p>;
+  }
   return (
     <MapContainer center={[allPoints[0]?.lat || 30.6, allPoints[0]?.lng || 104.06]} zoom={12} scrollWheelZoom>
-      <TileLayer url={TILE_URL} subdomains={["1", "2", "3", "4"]} attribution="&copy; 高德地图" />
+      <TileLayer {...tiles} />
       <FitBounds points={allPoints} />
       {visible.map((route) => {
         const color = DAY_COLORS[(route.day - 1) % DAY_COLORS.length];

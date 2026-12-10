@@ -31,5 +31,7 @@ def _hermetic_defaults(monkeypatch):
 
     repository = InMemorySlotRepository()
     monkeypatch.setattr(settings, "llm_api_key", "")
+    monkeypatch.setattr(settings, "embedding_base_url", "https://embedding.invalid/v1")
+    monkeypatch.setattr(settings, "embedding_api_key", "")
     monkeypatch.setattr(chat, "PostgresSlotRepository", lambda: repository)
     monkeypatch.setattr(tools, "PostgresSlotRepository", lambda: repository)

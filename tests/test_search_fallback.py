@@ -1,7 +1,9 @@
 """联网搜索降级链：Tavily → SearXNG；没有搜索 MCP 时直接给子 Agent 用。"""
 
 import asyncio
+import json
 
+import httpx
 import pytest
 
 from app.agents.subagents.tools import build_subagent_tools
@@ -47,12 +49,49 @@ async def test_all_sources_failing_raises_a_service_error():
     [("", "", None), ("key", "", ["TavilySearchAdapter"]), ("key", "http://s", ["TavilySearchAdapter", "SearxngSearchAdapter"])],
 )
 def test_default_chain_follows_configuration(monkeypatch, tavily, searxng, expected):
+    monkeypatch.setattr(search_module.settings, "deepseek_search_api_key", "")
     monkeypatch.setattr(search_module.settings, "tavily_api_key", tavily)
     monkeypatch.setattr(search_module.settings, "searxng_url", searxng)
 
     adapter = search_module.default_search_adapter()
 
     assert (None if adapter is None else [type(item).__name__ for item in adapter.adapters]) == expected
+
+
+@pytest.mark.parametrize("provider", ["deepseek", "tavily"])
+async def test_configured_search_wire_format(monkeypatch, provider):
+    settings = search_module.settings
+    monkeypatch.setattr(settings, "deepseek_search_api_key", "search-key" if provider == "deepseek" else "")
+    monkeypatch.setattr(settings, "tavily_api_key", "tavily-key")
+    monkeypatch.setattr(settings, f"{provider}_search_url", "https://search.example/custom")
+    monkeypatch.setattr(settings, "searxng_url", "")
+    requests = []
+
+    async def send(client, request, **kwargs):
+        requests.append(request)
+        hit = {"title": "西安", "url": "https://example.org/travel"}
+        if provider == "deepseek":
+            hit.update(summary="旅行资料", snippet="短摘要", rerank_score=2.4)
+        else:
+            hit.update(content="旅行资料", score=0.8)
+        return httpx.Response(200, request=request, json={"results": [hit]})
+
+    monkeypatch.setattr(httpx.AsyncClient, "send", send)
+    adapter = search_module.default_search_adapter().adapters[0]
+    results = await adapter.search("西安", 2)
+    request, = requests
+    assert str(request.url) == "https://search.example/custom"
+    assert request.method == "POST"
+    body = json.loads(request.content)
+    if provider == "deepseek":
+        assert request.headers["Authorization"] == "Bearer search-key"
+        assert body == {"query": "西安", "count": 2, "need_content": False}
+    else:
+        assert body["max_results"] == 2 and body["query"] == "西安"
+    assert results[0].metadata["provider"] == provider
+    assert results[0].content == "旅行资料" and results[0].source == "西安"
+    assert results[0].source_url == "https://example.org/travel"
+    assert results[0].confidence == pytest.approx(0.8)
 
 
 @pytest.mark.asyncio
