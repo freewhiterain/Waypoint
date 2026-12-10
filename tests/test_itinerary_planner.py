@@ -5,16 +5,11 @@ from datetime import date
 
 import pytest
 
-from app.agents.itinerary_planner import (
-    PlaceSelection,
-    SelectedPlace,
-    TravelCosts,
-    assign_days,
-    check_itinerary,
-    plan_itinerary,
-    schedule_by_rules,
-    top_up_days,
-)
+from app.agents.itinerary.rules import PlaceSelection, SelectedPlace
+from app.agents.itinerary.travel import TravelCosts
+from app.agents.itinerary.scheduling import assign_days, top_up_days
+from app.agents.itinerary.repair import check_itinerary
+from app.agents.itinerary.planner import plan_itinerary, schedule_by_rules
 from app.schemas.planning import CandidateOption, TravelRequirement, WorkerResult
 
 
@@ -273,7 +268,7 @@ async def test_no_lunch_slot_without_food_interest():
 
 
 def test_not_eating_spicy_food_is_not_read_as_food_interest():
-    from app.agents.itinerary_planner import wants_lunch
+    from app.agents.itinerary.rules import wants_lunch
 
     assert wants_lunch(requirement(styles=["美食"]))
     assert not wants_lunch(requirement(food_preferences=["不吃辣"]))
@@ -323,7 +318,7 @@ async def test_the_same_restaurant_is_not_repeated_on_later_evenings():
     ],
 )
 def test_same_place_recognises_different_names_for_one_spot(first, second, expected):
-    from app.agents.itinerary_planner import same_place
+    from app.agents.itinerary.rules import same_place
 
     city = "南京" if first.startswith("南京") else "成都" if first.startswith("成都") else "杭州"
     assert same_place(first, second, city) is expected
@@ -346,7 +341,7 @@ async def test_two_names_for_one_spot_are_not_both_scheduled():
 
 
 def test_a_relaxed_pace_style_makes_every_day_light():
-    from app.agents.itinerary_planner import day_capacities
+    from app.agents.itinerary.rules import day_capacities
 
     assert day_capacities(requirement(days=3, styles=["适合老人", "节奏轻松"])) == [1, 1, 1]
     assert day_capacities(requirement(days=2, styles=["美食"])) == [2, 2]
@@ -382,7 +377,7 @@ async def test_night_spots_are_never_scheduled_in_daytime():
 
 
 def test_a_specific_dish_in_interests_counts_as_food_interest():
-    from app.agents.itinerary_planner import wants_lunch
+    from app.agents.itinerary.rules import wants_lunch
 
     assert wants_lunch(requirement(styles=["火锅", "夜景"]))
     assert not wants_lunch(requirement(styles=["夜景"], food_preferences=["不吃辣"]))
@@ -457,7 +452,7 @@ async def test_a_far_away_dinner_is_swapped_for_a_nearby_one():
 
 
 def test_a_far_dinner_with_no_nearby_backup_is_a_violation():
-    from app.agents.itinerary_planner import check_itinerary
+    from app.agents.itinerary.repair import check_itinerary
     from app.schemas.planning import ItineraryDay, TimeSlot
 
     day = ItineraryDay(day=1, date=date(2026, 11, 14), slots=[
@@ -523,7 +518,7 @@ async def test_an_outlying_sight_that_keeps_breaking_travel_limits_is_dropped():
 
 
 def test_outdoor_day_moves_away_from_heavy_rain():
-    from app.agents.itinerary_planner import dodge_rain
+    from app.agents.itinerary.scheduling import dodge_rain
 
     options = {
         "公园": option("公园", "attractions", type="公园"), "湖": option("湖", "attractions", type="自然风光"),
@@ -541,7 +536,7 @@ def test_outdoor_day_moves_away_from_heavy_rain():
 
 
 def test_pandas_go_in_the_morning():
-    from app.agents.itinerary_planner import _assign_periods
+    from app.agents.itinerary.scheduling import _assign_periods
 
     periods = _assign_periods([option("成都博物馆", "attractions"), option("成都大熊猫繁育研究基地", "attractions")])
 
@@ -549,7 +544,7 @@ def test_pandas_go_in_the_morning():
 
 
 def test_regrouping_puts_nearby_sights_on_the_same_day():
-    from app.agents.itinerary_planner import regroup_days
+    from app.agents.itinerary.scheduling import regroup_days
 
     costs = TravelCosts(chengdu_results(LEGS))
     # 贪心给出的"一南一北"两天：武侯祠+熊猫基地、锦里+宽窄巷子
@@ -584,7 +579,7 @@ async def test_an_outskirts_sight_gets_a_day_of_its_own():
 
 
 def test_famous_outskirts_count_as_excursions_without_coordinates():
-    from app.agents.itinerary_planner import is_excursion, is_full_day
+    from app.agents.itinerary.rules import is_excursion, is_full_day
 
     assert is_excursion(option("秦始皇帝陵博物院(兵马俑)", "attractions"))
     assert is_excursion(option("八达岭长城", "attractions"))
@@ -593,7 +588,7 @@ def test_famous_outskirts_count_as_excursions_without_coordinates():
 
 
 def test_hotel_note_keeps_only_a_short_summary():
-    from app.agents.itinerary_planner import _hotel_summary
+    from app.agents.itinerary.rules import _hotel_summary
 
     review = "位于钟楼附近的舒适酒店。2022年入住，前台小姐姐很热情，早餐丰富，下次还来" * 3
     assert _hotel_summary(review) == "位于钟楼附近的舒适酒店。"
@@ -656,14 +651,14 @@ async def test_a_dish_the_user_asked_for_appears_at_least_once():
 
 
 def test_avoided_dishes_are_not_wanted():
-    from app.agents.itinerary_planner import wanted_dishes
+    from app.agents.itinerary.rules import wanted_dishes
 
     assert wanted_dishes(requirement(styles=["火锅", "夜景"])) == ["火锅"]
     assert wanted_dishes(requirement(food_preferences=["不吃火锅"])) == []
 
 
 def test_a_hotel_found_by_web_search_shows_no_raw_snippet():
-    from app.agents.itinerary_planner import _hotel_note
+    from app.agents.itinerary.rules import _hotel_note
 
     scraped = option("西安钟楼饭店", "hotel", description="2022年入住，前台……钟楼附近 4.6分 1234条评论")
     scraped = scraped.model_copy(update={"description": "2022年入住，前台……钟楼附近 4.6分 1234条评论"})
@@ -674,7 +669,7 @@ def test_a_hotel_found_by_web_search_shows_no_raw_snippet():
 
 
 def test_an_empty_day_gets_an_unused_full_day_option_cheapest_first():
-    from app.agents.itinerary_planner import fill_empty_days
+    from app.agents.itinerary.scheduling import fill_empty_days
 
     parks = [option("迪士尼", "attractions", cost=399), option("天文馆", "attractions", cost=0)]
 

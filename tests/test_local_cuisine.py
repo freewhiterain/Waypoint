@@ -50,7 +50,8 @@ def test_sichuan_snacks_with_dandan_noodles_count_as_spicy():
 
 
 def test_lunch_prefers_local_food_within_reach():
-    from app.agents.itinerary_planner import TravelCosts, _pick_lunch
+    from app.agents.itinerary.travel import TravelCosts
+    from app.agents.itinerary.scheduling import _pick_lunch
     from app.schemas.planning import CandidateOption, WorkerResult
 
     def food(name, cuisine):
@@ -69,7 +70,8 @@ def test_lunch_prefers_local_food_within_reach():
 
 
 def test_lunch_avoids_a_place_in_the_opposite_direction():
-    from app.agents.itinerary_planner import TravelCosts, _pick_lunch
+    from app.agents.itinerary.travel import TravelCosts
+    from app.agents.itinerary.scheduling import _pick_lunch
     from app.schemas.planning import CandidateOption, WorkerResult
 
     def food(name):

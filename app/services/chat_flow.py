@@ -24,7 +24,16 @@ from app.schemas.slots import NextLeg
 from app.schemas.tools import AgentToolResult, ToolCallPayload
 from app.services.main_agent import MainAgentService
 from app.services.open_qa import answer_open_question
+from app.services.react_agent import build_react_tools, run_react_agent
 from app.services.requirements import KNOWN_DESTINATIONS
+from app.services.slots import (
+    PostgresSlotRepository,
+    apply_slot_update,
+    load_slots,
+    remember_suggestions,
+    store_slots,
+)
+from app.utils.logger import app_logger
 
 _NEXT_CITY_CUE = re.compile(r"(再|然后|接着|之后|顺路|最后)(去|到|玩)")
 
@@ -47,17 +56,6 @@ def later_cities(message: str, destination: str | None) -> list[str]:
         return []
     found = sorted((message.find(city), city) for city in KNOWN_DESTINATIONS if city in message and city != destination)
     return [city for position, city in found if position > message.find(destination)]
-from app.services.react_agent import build_react_tools, run_react_agent
-from app.services.slots import (
-    PostgresSlotRepository,
-    apply_slot_update,
-    load_slots,
-    remember_suggestions,
-    store_slots,
-)
-from app.utils.logger import app_logger
-
-
 _RECENT_CONTEXT_LIMIT = 12
 _DIRECT_RESPONSE = "我可以解答旅行问题，也可以在你准备好时开始规划行程。"
 _ROUTE_ONE_ACTIONS = {"answer_open_question", "recommend_destination", "invoke_agent_tool"}

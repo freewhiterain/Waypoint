@@ -4,9 +4,7 @@
 但进程被 SIGKILL / 容器重启打断时不会：心跳停了，记录永远停在
 processing，用户重试只会拿到 processing_stream，那次工具调用彻底卡死。
 
-release_stale_processing 早就实现好了，却只有管理员脚本
-app/governance/recover_tool_invocations.py 会调用。把它接到应用启动上，
-让每次重启自动清理上一轮崩溃的残留。
+release_stale_processing 在应用启动时调用，用于清理上一次进程崩溃后遗留的记录。
 
 恢复本身是租约安全的：它取排他 advisory 锁，而在线 worker 持有同一个
 锁 ID 的共享锁，所以有活跃请求时恢复会直接失败而不会误抢。

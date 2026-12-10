@@ -25,7 +25,6 @@ def conversation_title_from(message: str) -> str:
     """取第一句话的开头作标题：去掉换行和多余空白，过长时截断加省略号。"""
     text = " ".join(message.split())
     return text if len(text) <= _TITLE_LENGTH else text[:_TITLE_LENGTH] + "…"
-_DIRECT_RESPONSE = "我可以解答旅行问题，也可以在你准备好时开始规划行程。"
 
 
 @router.post("/stream/{conversation_id}")

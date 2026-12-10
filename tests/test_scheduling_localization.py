@@ -11,7 +11,7 @@ app/agents/itinerary_planner.py 的兜底文案（无候选时的时段标题/�
 
 from datetime import date
 
-from app.agents.itinerary_planner import schedule_by_rules
+from app.agents.itinerary.planner import schedule_by_rules
 from app.schemas.planning import CandidateOption, Evidence, TravelRequirement, WorkerResult
 
 

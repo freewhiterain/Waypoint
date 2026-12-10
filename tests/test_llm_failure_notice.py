@@ -52,7 +52,7 @@ async def test_open_question_fallback_says_why_the_answer_is_raw(monkeypatch):
 
 
 def test_plan_notice_names_the_reason_the_model_was_skipped():
-    from app.agents.itinerary_planner import FALLBACK_REASON_PREFIX
+    from app.agents.itinerary.rules import FALLBACK_REASON_PREFIX
     from app.services.plan_render import user_facing_warnings
 
     notices = user_facing_warnings(

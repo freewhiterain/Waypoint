@@ -2,6 +2,7 @@
 用户管理 API
 """
 from fastapi import APIRouter, Depends, HTTPException, status
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy import select
 from app.models.base import get_db
@@ -46,7 +47,14 @@ async def register(
     )
 
     db.add(user)
-    await db.commit()
+    try:
+        await db.commit()
+    except IntegrityError as exc:
+        await db.rollback()
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="用户名或邮箱已被使用",
+        ) from exc
     await db.refresh(user)
 
     # 生成 JWT
@@ -54,7 +62,7 @@ async def register(
 
     return TokenResponse(
         access_token=access_token,
-        user=UserResponse.from_orm(user)
+        user=UserResponse.model_validate(user)
     )
 
 
@@ -80,7 +88,7 @@ async def login(
 
     return TokenResponse(
         access_token=access_token,
-        user=UserResponse.from_orm(user)
+        user=UserResponse.model_validate(user)
     )
 
 
@@ -89,4 +97,4 @@ async def get_current_user_info(
     user: User = Depends(get_current_user)
 ):
     """获取当前用户信息"""
-    return UserResponse.from_orm(user)
+    return UserResponse.model_validate(user)

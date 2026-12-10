@@ -11,6 +11,7 @@
    浏览器访问 /ui 会撞 CORS，而用户无从知道该加哪一项。
 """
 
+import os
 import re
 from pathlib import Path
 
@@ -50,11 +51,10 @@ def test_langsmith_env_is_exported_when_key_and_flag_are_both_present(monkeypatc
         "LANGSMITH_PROJECT", "LANGCHAIN_PROJECT",
         "LANGSMITH_ENDPOINT", "LANGCHAIN_ENDPOINT",
     ]:
+        monkeypatch.setitem(os.environ, name, os.environ.get(name, ""))
         monkeypatch.delenv(name, raising=False)
 
     assert settings.apply_langsmith_env() is True
-
-    import os
 
     # 新旧两套变量名都要写：langchain-core 仍在读 LANGCHAIN_*。
     assert os.environ["LANGSMITH_TRACING"] == "true"
@@ -74,8 +74,6 @@ def test_tracing_without_an_api_key_stays_off(monkeypatch):
     settings = Settings(LANGSMITH_TRACING=True, LANGSMITH_API_KEY="")
 
     assert settings.apply_langsmith_env() is False
-
-    import os
 
     assert os.environ.get("LANGSMITH_TRACING") is None
     assert os.environ.get("LANGCHAIN_TRACING_V2") is None

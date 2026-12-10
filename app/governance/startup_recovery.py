@@ -1,6 +1,5 @@
 """应用启动时的孤儿认领恢复。
 
-与 app/governance/recover_tool_invocations.py（管理员手工维护窗口）不同，
 这里是每次进程启动都跑一次的自动恢复：进程被 SIGKILL 或容器重启打断时，
 请求路径上的 release_processing 不会执行，记录会永远停在 processing。
 

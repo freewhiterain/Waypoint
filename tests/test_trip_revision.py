@@ -4,7 +4,13 @@ from datetime import date
 
 import pytest
 
-from app.agents.itinerary_planner import PlaceSelection, SelectedPlace, _relaxed_hint, day_capacities, plan_itinerary
+from app.agents.itinerary.rules import (
+    PlaceSelection,
+    SelectedPlace,
+    _relaxed_hint,
+    day_capacities,
+)
+from app.agents.itinerary.planner import plan_itinerary
 from app.schemas.planning import TravelRequirement
 from app.schemas.slots import SlotUpdate, TripSlots
 from app.services.slots import apply_slot_update

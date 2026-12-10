@@ -4,7 +4,8 @@ from datetime import date
 
 import pytest
 
-from app.agents.itinerary_planner import PlaceSelection, SelectedPlace, plan_itinerary
+from app.agents.itinerary.rules import PlaceSelection, SelectedPlace
+from app.agents.itinerary.planner import plan_itinerary
 from app.agents.trip_cost import estimate_trip_cost, hotel_price
 from app.evaluation.plan_checks import check_plan
 from app.places.catalog import PlaceCatalog

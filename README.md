@@ -195,8 +195,8 @@ data/documents/    RAG 文档（开发用模拟资料）
 - `POST /api/v1/chat/stream/{conversation_id}`：SSE 对话，每轮在这里判断意图、填槽位。
 - `POST /api/v1/chat/tools/{call_id}/result`：提交需求表单，触发规划并以 SSE 返回研究进度和行程。
 - `GET /api/v1/chat/history/{conversation_id}`：会话历史（含表单状态和行程结构化结果）。
-- `GET /api/v1/planning/drafts/{conversation_id}`：会话当前的行程草稿。
-- `POST /api/v1/planning/tasks`：直接提交结构化需求执行规划。
+- `GET /api/v1/drafts/{conversation_id}`：会话当前的行程草稿。
+- `POST /api/v1/tasks`：直接提交结构化需求执行规划。
 
 ## 数据来源与边界
 

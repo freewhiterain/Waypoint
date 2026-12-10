@@ -34,6 +34,7 @@ class Settings(BaseSettings):
     app_host: str = Field(default="0.0.0.0", alias="APP_HOST")
     app_port: int = Field(default=18000, alias="APP_PORT")
     debug: bool = Field(default=False, alias="DEBUG")
+    sqlalchemy_echo: bool = Field(default=False, alias="SQLALCHEMY_ECHO")
     jwt_secret_key: str = Field(
         default="development-only-change-me",
         alias="JWT_SECRET_KEY", repr=False,

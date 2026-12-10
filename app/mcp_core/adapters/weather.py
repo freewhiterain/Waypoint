@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import re
 from datetime import datetime, timedelta, timezone
 
 import httpx
@@ -98,7 +97,6 @@ class AmapWeatherAdapter:
 OPEN_METEO_GEOCODE_URL = "https://geocoding-api.open-meteo.com/v1/search"
 OPEN_METEO_FORECAST_URL = "https://api.open-meteo.com/v1/forecast"
 OPEN_METEO_MAX_DAYS = 16
-_DATE_IN_CONTENT = re.compile(r"(\d{4}-\d{2}-\d{2})：")
 
 # WMO 天气代码 → 中文。Open-Meteo 的 daily.weather_code 是当天最严重的天气现象。
 _WMO_TEXT = {

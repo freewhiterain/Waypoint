@@ -3,7 +3,7 @@ from datetime import date
 
 import pytest
 
-from app.agents.itinerary_planner import schedule_by_rules
+from app.agents.itinerary.planner import schedule_by_rules
 from app.agents.supervisor import run_travel_planning
 from app.agents.subagents.registry import SubagentRegistry
 from app.schemas.planning import CandidateOption, ResearchTask, TravelRequirement, WorkerResult

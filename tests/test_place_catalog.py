@@ -4,7 +4,9 @@ from datetime import date
 
 import pytest
 
-from app.agents.itinerary_planner import TravelCosts, check_itinerary, plan_itinerary
+from app.agents.itinerary.travel import TravelCosts
+from app.agents.itinerary.repair import check_itinerary
+from app.agents.itinerary.planner import plan_itinerary
 from app.agents.subagents.attractions import AttractionsSubagent
 from app.agents.subagents.food import FoodSubagent
 from app.agents.travel_time import Place, StraightLineProvider, describe_leg
@@ -236,7 +238,8 @@ def test_checker_allows_a_day_trip_out_of_town_followed_by_dinner_back_in_the_ci
 
 
 def _plan(names, **windows):
-    from app.agents.itinerary_planner import PlaceSelection, SelectedPlace, build_itinerary
+    from app.agents.itinerary.rules import PlaceSelection, SelectedPlace
+    from app.agents.itinerary.scheduling import build_itinerary
 
     results = _results()
     # 这几条只测已选景点怎么排；候选里只留选中的，避免空时段被 top_up_days 补上。
