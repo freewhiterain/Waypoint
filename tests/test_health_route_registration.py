@@ -111,4 +111,11 @@ async def test_health_detail_reports_database_failure_and_unconfigured_redis(mon
 
 
 async def _ready():
-    return object()
+    """An available adapter may return no item at the reserved probe key."""
+    from types import SimpleNamespace
+    from unittest.mock import AsyncMock
+
+    return SimpleNamespace(
+        aget_tuple=AsyncMock(return_value=None),
+        aget=AsyncMock(return_value=None),
+    )

@@ -110,5 +110,5 @@ def test_older_parents_who_need_it_get_a_relaxed_pace_but_company_alone_does_not
 
 def test_other_ways_of_asking_for_a_lighter_day_count():
     for text in ("第二天别排太满", "第二天别太折腾", "第二天别那么赶"):
-        slots, dropped = apply_slot_update(PLANNED, SlotUpdate(relaxed_days=[2]), user_text=text, today=TODAY)
+        slots, _dropped = apply_slot_update(PLANNED, SlotUpdate(relaxed_days=[2]), user_text=text, today=TODAY)
         assert slots.relaxed_days == [2], text

@@ -1,3 +1,4 @@
+import { budgetLabels, confirmedContext, readTripContext, type TripContext, type TripDetails } from "@/trip/details";
 import { create } from "zustand";
 import {
   api,
@@ -32,6 +33,7 @@ export type TripStatus = "pending" | "submitting" | "recommending" | "completed"
 export interface TripCall {
   callId: string;
   values: TripValues;
+  details?: TripContext;
   /** 对话里记下的、会带进这次规划的修改意见（不去的地点、轻松的天）。 */
   revisions: string[];
   /** 只有明确避开地点或调整某天节奏时，才按修改需求的口吻提示。 */
@@ -90,7 +92,7 @@ interface State {
   /** 停止当前这轮问答的流式输出（规划不能中途停）。 */
   stop(): void;
   canStop: boolean;
-  submitTrip(messageId: string, values: TripValues, notes?: string): Promise<void>;
+  submitTrip(messageId: string, values: TripValues, notes?: string, details?: TripDetails): Promise<void>;
   recommendDestination(messageId: string, values: TripValues): Promise<void>;
   openPlan(plan: TravelPlanDraft | null, saved?: { version: number; conversationId: string } | null): void;
   updateActivePlan(plan: TravelPlanDraft): void;
@@ -130,13 +132,14 @@ function tripFromCall(callId: string, args: Record<string, any> | undefined): Tr
   const relaxedDays = (context.relaxed_days as number[] | undefined) || [];
   const revisions = [
     ...((context.must_visit as string[] | undefined) || []).map((place) => `必去 ${place}`),
-    ...(context.budget ? [`预算 ¥${Math.round(Number(context.budget)).toLocaleString()}`] : []),
+    ...budgetLabels(context.budget),
     ...avoidPlaces.map((place) => `不去 ${place}`),
     ...relaxedDays.map((day) => `第 ${day} 天轻松些`),
     ...((context.food_preferences as string[] | undefined) || []),
     ...((context.styles as string[] | undefined) || []),
   ];
   return {
+    details: readTripContext(args?.requirement_context),
     callId,
     values,
     revisions,
@@ -196,6 +199,7 @@ function rebuild(history: HistoryMessage[]): ChatMessage[] {
       const trip = trips.get(result.task_id || result.call_id) || [...trips.values()].pop();
       if (trip && result.status === "completed") {
         trip.status = "completed";
+            trip.details = confirmedContext(trip.details, result.result?.details);
         if (result.result) trip.values = { ...trip.values, ...stringify(result.result) };
         if (result.result?.notes) trip.notes = String(result.result.notes);
       } else if (trip && result.status === "awaiting_destination") {
@@ -411,7 +415,7 @@ export const useChat = create<State>((set, get) => {
       }
     },
 
-    async submitTrip(messageId, values, notes = "") {
+    async submitTrip(messageId, values, notes = "", details) {
       const message = get().messages.find((m) => m.id === messageId);
       const trip = message?.trip;
       if (!trip || get().busy) return;
@@ -430,6 +434,7 @@ export const useChat = create<State>((set, get) => {
             tool: "collect_trip_requirements",
             status: "completed",
             result: {
+              ...(details && Object.keys(details).length ? { details } : {}),
               destination: values.destination.trim(),
               departure_date: values.departure_date,
               days: Number(values.days),
@@ -446,7 +451,7 @@ export const useChat = create<State>((set, get) => {
                 patchMessage(planId, (m) => ({ ...m, plan }));
                 set({ activePlan: plan });
               }
-              patchTrip(messageId, { status: "completed" });
+              patchTrip(messageId, { status: "completed", details: confirmedContext(trip.details, details) });
             } else if (event.type === "token") {
               patchMessage(planId, (m) => ({ ...m, content: m.content + (event.content || "") }));
             } else if (event.type === "error") {

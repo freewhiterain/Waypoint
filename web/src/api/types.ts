@@ -74,6 +74,8 @@ export interface TravelRequirement {
   destination: string;
   departure_date: string;
   days: number;
+  arrival_time?: string | null;
+  departure_time?: string | null;
   origin?: string | null;
   adults: number;
   children: number;
@@ -85,6 +87,7 @@ export interface TravelRequirement {
 }
 
 export interface TravelPlanDraft {
+  review_notes?: string[];
   requirement: TravelRequirement;
   itinerary: ItineraryDay[];
   worker_results: WorkerResult[];

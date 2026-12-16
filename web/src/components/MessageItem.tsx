@@ -75,8 +75,9 @@ function Activities({ items }: { items: Activity[] }) {
 }
 
 function ResearchProgress({ steps, done }: { steps: Partial<Record<WorkerName, ResearchStep>>; done: boolean }) {
-  // 五个子 Agent 都结束后还有选点、排程、检查和成文几步，单独给出提示，避免看起来像卡住了。
-  const researched = WORKER_ORDER.every((worker) => steps[worker] && steps[worker]!.status !== "running");
+  const started = WORKER_ORDER.map((worker) => steps[worker]).filter((step) => step !== undefined);
+  // 交通和天气属于最后一轮。当天往返没有住宿任务。
+  const researched = steps.transport && steps.weather && started.every((step) => step.status !== "running");
   const label = done ? "研究完成" : researched ? "研究完成，正在选点、排日程…" : "子 Agent 正在并行研究…";
   return (
     <div className="card mb-3 max-w-xl p-4">
@@ -84,11 +85,9 @@ function ResearchProgress({ steps, done }: { steps: Partial<Record<WorkerName, R
         {done ? <CheckCircle2 className="h-4 w-4 text-moss-500" /> : <Loader2 className="h-4 w-4 animate-spin text-sun-500" />}
         {label}
       </p>
-      <div className="grid grid-cols-5 gap-2">
-        {WORKER_ORDER.map((worker) => {
-          const step = steps[worker];
+      <div className="grid grid-flow-col auto-cols-fr gap-2">
+        {started.map(({ worker, status, evidence }) => {
           const Icon = WORKER_ICONS[worker];
-          const status = step?.status || (done ? "completed" : "waiting");
           const running = status === "running";
           const failed = status === "failed" || status === "unavailable";
           return (
@@ -97,7 +96,6 @@ function ResearchProgress({ steps, done }: { steps: Partial<Record<WorkerName, R
               className={clsx(
                 "flex flex-col items-center gap-1.5 rounded-xl px-1 py-2.5 text-center transition",
                 running && "bg-sun-50 dark:bg-sun-500/10",
-                status === "waiting" && "opacity-40",
               )}
             >
               <span
@@ -107,15 +105,13 @@ function ResearchProgress({ steps, done }: { steps: Partial<Record<WorkerName, R
                     ? "bg-red-100 text-red-500 dark:bg-red-500/10"
                     : running
                       ? "bg-sun-500 text-white"
-                      : status === "waiting"
-                        ? "bg-ink-100 text-ink-400 dark:bg-ink-800"
-                        : "bg-moss-500 text-white",
+                      : "bg-moss-500 text-white",
                 )}
               >
                 {running ? <Loader2 className="h-4 w-4 animate-spin" /> : <Icon className="h-4 w-4" />}
               </span>
               <span className="text-xs font-medium">{WORKER_LABELS[worker]}</span>
-              {step?.evidence != null && <span className="text-[10px] text-ink-400">{step.evidence} 条证据</span>}
+              {evidence != null && <span className="text-[10px] text-ink-400">{evidence} 条证据</span>}
             </div>
           );
         })}
@@ -175,14 +171,13 @@ export function MessageItem({ message, interactive }: { message: ChatMessage; in
   }
 
   const thinking = message.streaming && !message.content && !message.trip && !message.activities.length && !message.research;
-  const researching = message.research !== undefined && !message.plan;
 
   return (
     <div className="flex gap-3 animate-fade-up">
       <LogoMark className="mt-0.5 h-8 w-8 shrink-0" />
       <div className="min-w-0 flex-1">
         <Activities items={message.activities} />
-        {researching && <ResearchProgress steps={message.research!} done={!message.streaming} />}
+        {message.research && !message.plan && <ResearchProgress steps={message.research} done={!message.streaming} />}
         {thinking && (
           <div className="flex items-center gap-1.5 py-2">
             {[0, 1, 2].map((i) => (

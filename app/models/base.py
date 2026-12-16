@@ -1,9 +1,12 @@
 """
 SQLAlchemy 基础配置
 """
-from sqlalchemy.ext.asyncio import AsyncSession, create_async_engine, async_sessionmaker
+
+from importlib import import_module
+
+from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_async_engine
 from sqlalchemy.orm import DeclarativeBase, declared_attr
-from datetime import datetime
+
 from app.config import settings
 
 
@@ -51,7 +54,7 @@ async def get_db() -> AsyncSession:
 
 async def init_db():
     """初始化数据库表"""
-    import app.models  # noqa: F401 - 确保所有模型注册到 metadata
+    import_module("app.models")  # 创建表前将所有模型注册到 metadata
 
     async with engine.begin() as conn:
         await conn.run_sync(Base.metadata.create_all)

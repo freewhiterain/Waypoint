@@ -6,29 +6,40 @@
 
 import asyncio
 import json
+from collections.abc import AsyncIterator
 from contextlib import suppress
 from datetime import timedelta
-from typing import Any, AsyncIterator
+from typing import Any
 
 from app.agents import factory as agent_factory
 from app.api.sse import SSEEventBuilder, sse
 from app.core.checkpointer import get_checkpointer
 from app.governance.drafts import PostgresDraftRepository, save_trip_draft
-from app.governance.events import PublishingEventRepository, TaskEventService, task_event_to_sse_event
+from app.governance.events import (
+    PublishingEventRepository,
+    TaskEventService,
+    task_event_to_sse_event,
+)
 from app.governance.postgres import PostgresEventRepository
 from app.governance.tool_invocations import PostgresToolInvocationRepository
 from app.models.base import async_session_maker
 from app.models.message import Message
+from app.planning.intake import resolve_for_user, resolve_trip
 from app.schemas.events import SSEEvent
 from app.schemas.planning import TravelRequirement
+from app.schemas.slots import SlotUpdate
 from app.schemas.tools import ToolResultRequest
 from app.services.destination_recommender import recommend_destinations
 from app.services.plan_render import render_plan_markdown
-from app.schemas.slots import SlotUpdate
-from app.services.slots import PostgresSlotRepository, apply_slot_update, confirm_slots, load_slots, store_slots
+from app.services.slots import (
+    PostgresSlotRepository,
+    apply_slot_update,
+    confirm_slots,
+    load_slots,
+    store_slots,
+)
 from app.utils.logger import app_logger
 from app.utils.time import shanghai_today
-
 
 PROCESSING_LEASE_TIMEOUT = timedelta(minutes=2)
 
@@ -110,21 +121,8 @@ async def apply_form_notes(
 
 
 def build_requirement(form_result: dict, arguments: dict | None) -> TravelRequirement:
-    """表单确认值 + 主 Agent 从原话里提取的人数/偏好。
-
-    表单字段优先：用户在表单里改过的值必须覆盖原话推断。上下文里有任何字段
-    导致校验失败（如出发地与目的地相同），就退回只用表单值，不让规划因为
-    推断出的附加信息而整体失败。
-    """
-    context = (arguments or {}).get("requirement_context") or {}
-    allowed = set(TravelRequirement.model_fields)
-    merged = {key: value for key, value in context.items() if key in allowed}
-    merged.update(form_result)
-    try:
-        return TravelRequirement(**merged)
-    except ValueError as exc:
-        app_logger.warning(f"需求上下文与表单冲突，只使用表单值: {exc}")
-        return TravelRequirement(**form_result)
+    """Synchronous planning contract for clients without an account."""
+    return resolve_trip(form_result, arguments)
 
 
 async def processing_heartbeat(
@@ -278,7 +276,9 @@ async def tool_result_stream(call_id: str, data: ToolResultRequest, user_id: str
         slot_repository = PostgresSlotRepository()
         await confirm_slots(slot_repository, record.conversation_id, form_values)
         arguments = await apply_form_notes(slot_repository, record.conversation_id, data.result.notes, record.arguments)
-        requirement = build_requirement(form_values, arguments)
+        requirement = await resolve_for_user(
+            {**form_values, "notes": data.result.notes}, arguments, user_id=user_id,
+        )
         research_events: asyncio.Queue[SSEEvent] = asyncio.Queue()
 
         async def publish_research_event(task_event):

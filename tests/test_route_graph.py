@@ -83,7 +83,7 @@ async def test_amap_geocodes_measures_driving_time_and_writes_back_to_graph():
     assert provider.resolved_coordinates["熊猫基地"] == pytest.approx((30.733, 104.146))
     assert provider.resolved_coordinates["宽窄巷子"] == pytest.approx((30.669, 104.055))
     assert sum(1 for request in requests if str(request.url).startswith(AMAP_DISTANCE_URL)) == 1
-    city, saved_places, coordinates, saved_legs = store.saved[0]
+    city, _saved_places, coordinates, saved_legs = store.saved[0]
     assert city == "成都" and len(saved_legs) == 2
     assert coordinates["熊猫基地"] == pytest.approx((30.733, 104.146))
 

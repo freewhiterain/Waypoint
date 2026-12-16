@@ -1,4 +1,5 @@
 # tests/test_graph_extraction.py
+import pytest
 from langchain_core.documents import Document
 
 from app.rag.graph_extraction import (
@@ -6,6 +7,7 @@ from app.rag.graph_extraction import (
     extract_entities,
     extract_from_documents,
     extract_relations,
+    extract_relations_with_llm,
     resolve_relations,
 )
 
@@ -112,11 +114,6 @@ def test_resolve_relations_links_near_when_target_is_known():
     assert resolved[0].from_name == "青羊区住宿片区"
     assert resolved[0].to_name == "宽窄巷子"
     assert resolved[0].relation_type == "near"
-
-
-import pytest
-
-from app.rag.graph_extraction import extract_relations_with_llm
 
 
 class _FakeStructuredLlm:

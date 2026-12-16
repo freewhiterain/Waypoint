@@ -15,7 +15,6 @@ from app.agents.subagents.registry import SubagentRegistry
 from app.agents.supervisor import assemble_draft, run_travel_planning
 from app.schemas.planning import (
     Evidence,
-    ResearchTask,
     TravelRequirement,
     WorkerResult,
 )

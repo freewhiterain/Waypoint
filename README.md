@@ -77,6 +77,7 @@ flowchart LR
 
 ## 文档
 
+- [行程确认、记忆与交付](docs/planning-contract.md) 说明条件如何进入排程、如何覆盖长期偏好，以及如何在本机验证两次连续规划
 - [系统架构](docs/architecture.md)：一条消息从 SSE 接口到 Supervisor 图、子 Agent、MCP、搜索降级与缓存、高德路线，再推回前端
 - [行程编排引擎](docs/planning-engine.md)：选点 → 排程 → 检查的每个阶段、关键规则，以及为什么确定性优先
 - [评测体系](docs/evaluation.md)：可判定约束、固定场景与模拟用户（DR/EPR/LPR/FPR、pass^k）、模型评审及其局限、已记录的结果
@@ -145,6 +146,7 @@ python app/run.py
 ## 测试与评测
 
 ```powershell
+python -m ruff check app scripts tests    # 未使用的导入与变量、未定义名称和基础语法检查
 python -m pytest -q                       # 单元 + 集成测试（默认跳过需要真实模型和网络的用例）
 python scripts/eval_dialogues.py          # 端到端对话评测，需先启动服务
 python scripts/eval_dialogues.py --no-plan  # 只看路由和表单预填，不跑规划

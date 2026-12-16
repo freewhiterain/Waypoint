@@ -5,6 +5,8 @@ import asyncio
 
 from fastapi import APIRouter
 
+from app.core.readiness import persistence_readiness
+
 router = APIRouter(prefix="/health", tags=["健康检查"])
 
 
@@ -55,17 +57,7 @@ async def health_detail():
                 except Exception:
                     pass
 
-    try:
-        await get_checkpointer()
-        status["checkpointer"] = "ready"
-    except Exception as e:
-        status["checkpointer"] = f"error: {e}"
-
-    try:
-        await get_store()
-        status["store"] = "ready"
-    except Exception as e:
-        status["store"] = f"error: {e}"
+    status.update(await persistence_readiness(get_checkpointer, get_store))
 
     all_ready = all(status[key] == "ready" for key in ("database", "checkpointer", "store")) and status["redis"] != "unavailable"
     return {"status": "healthy" if all_ready else "degraded", "components": status}

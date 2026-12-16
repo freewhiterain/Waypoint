@@ -70,14 +70,14 @@ async def test_request_without_extra_details_has_empty_context():
     assert update.adults is None and update.children is None and update.styles == []
 
 
-def test_form_values_override_context_and_bad_context_falls_back_to_form():
+def test_form_overrides_bad_origin_without_losing_other_travelers():
     form = {"destination": "成都", "departure_date": date(2026, 11, 14), "days": 3}
 
     merged = build_requirement(form, {"requirement_context": {"adults": 2, "styles": ["美食"], "days": 9}})
     assert merged.adults == 2 and merged.styles == ["美食"] and merged.days == 3
 
     conflicting = build_requirement(form, {"requirement_context": {"origin": "成都", "adults": 2}})
-    assert conflicting.origin is None and conflicting.adults == 1
+    assert conflicting.origin is None and conflicting.adults == 2
 
     assert build_requirement(form, None).adults == 1
 

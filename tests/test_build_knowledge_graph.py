@@ -1,7 +1,10 @@
-from langchain_core.documents import Document
+import os
 
 import pytest
+from langchain_core.documents import Document
 
+from app.models.base import init_db
+from app.rag.graph_knowledge import GraphKnowledgeService
 from scripts.build_knowledge_graph import build_graph
 
 
@@ -85,14 +88,8 @@ async def test_build_graph_continues_when_llm_extraction_fails(monkeypatch):
     )
 
     assert len(service.calls) == 1
-    entities, relations = service.calls[0]
+    _entities, relations = service.calls[0]
     assert len(relations) == 1  # rule-extracted relation still written despite LLM failure
-
-
-import os
-
-from app.rag.graph_knowledge import GraphKnowledgeService
-from app.models.base import init_db
 
 
 @pytest.mark.external

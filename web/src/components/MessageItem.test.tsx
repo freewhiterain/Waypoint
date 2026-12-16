@@ -21,6 +21,44 @@ const trip: TripCall = {
 const assistant = (patch: Partial<ChatMessage>): ChatMessage => ({ id: "m", role: "assistant", content: "", activities: [], ...patch });
 
 describe("MessageItem", () => {
+  it("当天往返不等住宿任务，最后一轮结束后显示排程进度", () => {
+    const initial = assistant({
+      streaming: true,
+      research: {
+        attractions: { worker: "attractions", status: "completed" },
+        food: { worker: "food", status: "completed" },
+      },
+    });
+    const view = render(<MessageItem message={initial} interactive />);
+    expect(screen.queryByText(/正在选点/)).toBeNull();
+    const ready = assistant({
+      ...initial,
+      research: {
+        ...initial.research,
+        weather: { worker: "weather", status: "unavailable" },
+        transport: { worker: "transport", status: "completed" },
+      },
+    });
+    view.rerender(<MessageItem message={ready} interactive />);
+    expect(screen.queryByText("住宿")).toBeNull();
+    expect(screen.getByText(/正在选点/)).toBeTruthy();
+  });
+
+  it("只展示实际启动的研究任务，住宿可随任务加入", () => {
+    const message = assistant({ streaming: true, research: {
+      attractions: { worker: "attractions", status: "completed", evidence: 3 },
+      food: { worker: "food", status: "running" },
+    } });
+    const view = render(<MessageItem message={message} interactive />);
+    expect(screen.getByText("景点")).toBeTruthy();
+    expect(screen.getByText("美食")).toBeTruthy();
+    expect(screen.queryByText("住宿")).toBeNull();
+    view.rerender(<MessageItem message={{ ...message, research: {
+      ...message.research, hotel: { worker: "hotel", status: "running" },
+    } }} interactive />);
+    expect(screen.getByText("住宿")).toBeTruthy();
+  });
+
   it("shows the lead-in text above the trip form", () => {
     render(<MessageItem message={assistant({ content: "这次先规划成都。", trip })} interactive />);
     const text = screen.getByText("这次先规划成都。");

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from app.planning.contract import Adults, Children, TripWindow
 from datetime import date
 from typing import Any, Literal
 
@@ -19,7 +20,7 @@ class NextLeg(BaseModel):
     days: int | None = None
 
 
-class TripSlots(BaseModel):
+class TripSlots(TripWindow):
     """一个会话当前已知的规划信息，存在 conversation.extra_info["trip_slots"]。"""
 
     model_config = ConfigDict(str_strip_whitespace=True)
@@ -28,8 +29,8 @@ class TripSlots(BaseModel):
     departure_date: date | None = None
     days: int | None = Field(default=None, ge=1, le=30)
     origin: str | None = Field(default=None, max_length=80)
-    adults: int | None = Field(default=None, ge=1, le=30)
-    children: int | None = Field(default=None, ge=0, le=20)
+    adults: Adults | None = None
+    children: Children | None = None
     styles: list[str] = Field(default_factory=list)
     food_preferences: list[str] = Field(default_factory=list)
     # 模型推荐过、用户还没明确接受的城市。只是候选，不等于目的地。
@@ -53,16 +54,12 @@ class TripSlots(BaseModel):
         return self.model_dump(mode="json", include=set(REQUIRED_SLOTS), exclude_none=True)
 
     def requirement_context(self) -> dict[str, Any]:
-        """表单不问、但要带进规划需求的信息（人数、偏好、出发地）。"""
-        context = self.model_dump(
-            mode="json",
-            include={
-                "origin", "adults", "children", "styles", "food_preferences",
-                "must_visit", "budget", "avoid_places", "relaxed_days",
-            },
-            exclude_none=True,
+        """Keep trip facts out of the three required fields and UI-only suggestions."""
+        facts = self.model_dump(
+            mode="json", exclude_none=True,
+            exclude={"destination", "departure_date", "days", "suggested_destinations", "next_legs"},
         )
-        return {key: value for key, value in context.items() if value != []}
+        return {key: value for key, value in facts.items() if value != []}
 
 
 class SlotUpdate(BaseModel):

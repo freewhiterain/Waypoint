@@ -1,10 +1,9 @@
 from datetime import date
 
-import pytest
 from langchain_core.documents import Document
 
 from app.rag.local_knowledge import LocalKnowledgeService
-from app.schemas.planning import CandidateOption, Evidence, ResearchTask, TravelRequirement, WorkerResult
+from app.schemas.planning import Evidence, TravelRequirement, WorkerResult
 from app.agents.supervisor import assemble_draft
 
 

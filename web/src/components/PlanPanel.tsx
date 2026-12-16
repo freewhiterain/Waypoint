@@ -1,3 +1,5 @@
+import { PlanReview } from "@/trip/PlanReview";
+import { PlanWindow } from "@/trip/TripDetails";
 import { lazy, Suspense, useEffect, useState, type FormEvent } from "react";
 import clsx from "clsx";
 import {
@@ -187,7 +189,7 @@ function Slot({
   );
 }
 
-function CostCard({ plan }: { plan: TravelPlanDraft }) {
+export function CostCard({ plan }: { plan: TravelPlanDraft }) {
   const cost = estimateCost(plan);
   if (!cost.total && !cost.unknown) return null;
   const budget = plan.requirement.budget;
@@ -195,7 +197,7 @@ function CostCard({ plan }: { plan: TravelPlanDraft }) {
   const rows = [
     { label: "门票", value: cost.tickets },
     { label: "餐饮", value: cost.meals },
-    { label: `住宿 · ${cost.nights} 晚`, value: cost.hotel },
+    ...(cost.nights ? [{ label: `住宿 · ${cost.nights} 晚`, value: cost.hotel }] : []),
   ];
   return (
     <div className="card p-4">
@@ -210,7 +212,7 @@ function CostCard({ plan }: { plan: TravelPlanDraft }) {
           预算 ¥{Math.round(budget).toLocaleString()} · {budgetStatus(cost, budget)}
         </p>
       ) : null}
-      <div className="mt-3 grid grid-cols-3 gap-2 text-center">
+      <div className="mt-3 grid grid-flow-col auto-cols-fr gap-2 text-center">
         {rows.map((row) => (
           <div key={row.label} className="rounded-xl bg-ink-50 px-2 py-2 dark:bg-ink-800">
             <p className="text-[11px] text-ink-400">{row.label}</p>
@@ -219,7 +221,7 @@ function CostCard({ plan }: { plan: TravelPlanDraft }) {
         ))}
       </div>
       <p className="mt-2 text-[11px] leading-4 text-ink-400">
-        按 {cost.people} 人计，住宿按一间房；不含城际交通和市内打车
+        按 {cost.people} 人计{cost.nights > 0 && "，住宿按一间房"}。不含城际交通和市内打车
         {cost.unknown && !budget ? `，另有 ${cost.unknown} 处没有价格数据` : ""}。价格来自数据快照，仅供参考。
       </p>
     </div>
@@ -249,6 +251,7 @@ function Timeline({
   const places = pointIndex(plan);
   return (
     <div className="space-y-4">
+      <PlanReview notes={plan.review_notes} />
       <CostCard plan={plan} />
       {hotel && (
         <div className="flex gap-3 rounded-2xl bg-ink-50 p-4 dark:bg-ink-800">
@@ -265,11 +268,11 @@ function Timeline({
         return (
           <section key={day.day} className="card overflow-hidden">
             <div className="flex flex-wrap items-center justify-between gap-2 border-b border-ink-100 px-4 py-3 dark:border-ink-800">
-              <button className="flex min-w-0 flex-1 items-center gap-3 text-left" onClick={() => onFocus(day.day)} title="在地图上查看这一天">
+              <button className="flex min-w-0 flex-1 items-center gap-3 text-left basis-[14rem]" onClick={() => onFocus(day.day)} title="在地图上查看这一天">
                 <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl font-display font-semibold text-white" style={{ background: color }}>
                   {day.day}
                 </span>
-                <div className="min-w-0 flex-1">
+                <div className="shrink-0 flex-1 whitespace-nowrap">
                   <p className="font-semibold">第 {day.day} 天</p>
                   <p className="text-xs text-ink-400">{formatDate(day.date)}</p>
                 </div>
@@ -281,7 +284,7 @@ function Timeline({
                 )}
               </button>
               {onMutate && (
-                <div className="flex flex-wrap items-center justify-end gap-1">
+                <div className="flex flex-wrap items-center justify-end gap-1 ml-auto">
                   <button className="btn-ghost h-8 px-2 text-xs" title="与前一天交换行程" disabled={mutating || day.day <= 1}
                     onClick={() => onMutate("swap_days", { day_a: day.day, day_b: day.day - 1 })}>
                     <ChevronUp className="h-3.5 w-3.5" />
@@ -814,6 +817,7 @@ export function PlanPanel({ plan, onClose, readOnly = false, savedVersion = null
               {formatDate(req.departure_date)} 出发
               {req.styles.length ? ` · ${req.styles.join("、")}` : ""}
             </p>
+            <PlanWindow requirement={plan.requirement} />
           </div>
           {onClose && <button className="btn-ghost h-9 w-9 shrink-0 p-0" onClick={onClose} aria-label="关闭行程"><X className="h-4 w-4" /></button>}
         </div>

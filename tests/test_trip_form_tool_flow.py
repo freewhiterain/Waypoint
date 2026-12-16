@@ -514,7 +514,7 @@ async def test_heartbeat_keeps_long_supervisor_claim_owned(monkeypatch):
         await asyncio.wait_for(supervisor_started.wait(), timeout=1)
         await asyncio.sleep(0.07)
         duplicate = await client.post("/api/v1/chat/tools/call-1/result", json=payload)
-        first = await first_request
+        await first_request
 
     duplicate_events = parse_sse(duplicate)
     assert [event["type"] for event in duplicate_events] == ["tool_result", "done"]

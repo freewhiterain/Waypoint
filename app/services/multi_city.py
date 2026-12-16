@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from app.planning.output import finalize_plan
 import inspect
 from datetime import date, timedelta
 from typing import Any, Awaitable, Callable
@@ -88,7 +89,7 @@ async def run_multi_city_planning(
         "departure_date": departure_date,
         "days": total_days,
     })
-    return TravelPlanDraft(
+    return finalize_plan(TravelPlanDraft(
         requirement=requirement,
         itinerary=itinerary,
         worker_results=worker_results,
@@ -96,4 +97,4 @@ async def run_multi_city_planning(
         warnings=list(dict.fromkeys(warnings)),
         status="degraded" if degraded_reason else "draft",
         degraded_reason=degraded_reason,
-    )
+    ))

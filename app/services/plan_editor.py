@@ -2,13 +2,13 @@
 
 from __future__ import annotations
 
+from app.planning.output import finalize_plan
 import hashlib
 from typing import Literal
 
 from app.agents.itinerary.repair import trim_to_budget
 from app.agents.itinerary.rules import (
     _DINNER_WINDOW,
-    _LUNCH_WINDOW,
     _fits,
     _open_during,
     _open_for_lunch,
@@ -327,7 +327,7 @@ def mutate_plan(plan: TravelPlanDraft, action: str, payload: dict) -> TravelPlan
     """Apply one predictable UI edit to a deep copy of a travel plan."""
     if not isinstance(payload, dict):
         raise ValueError("payload must be an object")
-    return _mutate(plan.model_copy(deep=True), action, payload)
+    return finalize_plan(_mutate(plan.model_copy(deep=True), action, payload))
 
 
 def _current_hotel(plan: TravelPlanDraft) -> CandidateOption | None:
@@ -432,7 +432,7 @@ def generate_variant_plan(plan: TravelPlanDraft, mode: VariantMode) -> TravelPla
             if estimate.total > variant.requirement.budget:
                 variant.itinerary = trim_to_budget(variant.requirement, variant.worker_results, variant.itinerary, hotel, TravelCosts(variant.worker_results))
     _recalculate_travel(variant)
-    return variant
+    return finalize_plan(variant)
 
 
 __all__ = ["VariantMode", "generate_variant_plan", "mutate_plan"]

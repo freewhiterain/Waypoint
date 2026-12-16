@@ -12,8 +12,6 @@ from app.mcp_core.reliability import ResilientExecutor
 from app.schemas.planning import Evidence
 from app.utils.logger import app_logger
 
-_TOOLS = {"get-tickets", "query_tickets"}
-
 
 def _tool_payload(
     tool: Any, origin: str, destination: str, travel_date: str,

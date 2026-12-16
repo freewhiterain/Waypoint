@@ -33,17 +33,17 @@ describe("TripCard", () => {
     render(<TripCard messageId="m1" trip={t} interactive />);
     fireEvent.change(screen.getByPlaceholderText(/洪崖洞必去/), { target: { value: "不吃辣" } });
     fireEvent.click(screen.getByText("开始规划"));
-    expect(submitTrip).toHaveBeenCalledWith("m1", t.values, "不吃辣\n出行风格：标准");
+    expect(submitTrip).toHaveBeenCalledWith("m1", t.values, "不吃辣");
   });
 
-  it("appends the selected travel style preset to the submission", () => {
+  it("sends the selected travel style without rewriting notes", () => {
     const submitTrip = vi.fn();
     useChat.setState({ submitTrip, busy: false });
     const t = trip();
     render(<TripCard messageId="m1" trip={t} interactive />);
     fireEvent.click(screen.getByRole("button", { name: "特种兵" }));
     fireEvent.click(screen.getByText("开始规划"));
-    expect(submitTrip).toHaveBeenCalledWith("m1", t.values, "出行风格：特种兵");
+    expect(submitTrip).toHaveBeenCalledWith("m1", t.values, "", { style: "特种兵" });
   });
 
   it("does not submit an invalid form and shows the errors", () => {

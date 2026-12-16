@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from collections.abc import Callable, Iterable
+from collections.abc import Callable
 from typing import Any
 
 from app.agents.subagents.attractions import AttractionsSubagent
@@ -50,7 +50,7 @@ class SubagentRegistry:
                 requirement,
                 **supported_kwargs(worker.run, event_callback=event_callback, prior_results=prior_results),
             )
-        except Exception as exc:
+        except Exception:
             return SubagentResponse(
                 task_id=task.id,
                 worker=task.task_type,

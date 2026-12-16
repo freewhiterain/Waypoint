@@ -6,6 +6,7 @@
 
 from __future__ import annotations
 
+from app.planning.state import confirm_trip, remember_times
 import asyncio
 import re
 from datetime import date, timedelta
@@ -250,7 +251,7 @@ def apply_slot_update(
 
     values["styles"] = _dedupe([*slots.styles, *update.styles])
     values["food_preferences"] = _dedupe([*slots.food_preferences, *update.food_preferences])
-    return TripSlots(**values), dropped
+    return remember_times(slots, TripSlots(**values), user_text=user_text), dropped
 
 
 def remember_suggestions(slots: TripSlots, answer: str, known_destinations: set[str]) -> TripSlots:
@@ -327,21 +328,8 @@ async def store_slots(repository: SlotRepository, conversation_id: str, slots: T
 
 
 async def confirm_slots(repository: SlotRepository, conversation_id: str | None, form_values: dict) -> None:
-    """用户在表单或确认弹窗里确认过的三个槽以用户的为准，写回会话槽位。"""
-    if not conversation_id:
+    """Persist this conversation's choices independently of profile defaults."""
+    if not conversation_id or repository is None:
         return
     slots = await load_slots(repository, conversation_id)
-    try:
-        confirmed = TripSlots(
-            **{
-                **slots.model_dump(),
-                "destination": form_values.get("destination"),
-                "departure_date": form_values.get("departure_date"),
-                "days": form_values.get("days"),
-                "suggested_destinations": [],
-            }
-        )
-    except ValueError as exc:
-        app_logger.warning(f"确认的槽位无法写回: {exc}")
-        return
-    await store_slots(repository, conversation_id, confirmed)
+    await store_slots(repository, conversation_id, confirm_trip(slots, form_values))

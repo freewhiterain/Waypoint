@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from app.planning.contract import Adults, Budget, Children, TripWindow
 from datetime import date, datetime, timezone
 from typing import Any, Literal
 from uuid import uuid4
@@ -23,7 +24,7 @@ class EvidenceSufficiency(BaseModel):
     reason_code: str = Field(min_length=1)
 
 
-class TravelRequirement(BaseModel):
+class TravelRequirement(TripWindow):
     """一次国内旅行规划所需的最小结构化需求。"""
 
     model_config = ConfigDict(str_strip_whitespace=True)
@@ -32,11 +33,9 @@ class TravelRequirement(BaseModel):
     destination: str = Field(min_length=1, max_length=80)
     departure_date: date
     days: int = Field(ge=1, le=30)
-    arrival_time: str | None = Field(default=None, pattern=r"^(?:[01]\d|2[0-3]):[0-5]\d$")
-    departure_time: str | None = Field(default=None, pattern=r"^(?:[01]\d|2[0-3]):[0-5]\d$")
     assumptions: list[str] = Field(default_factory=list)
-    adults: int = Field(default=1, ge=1, le=30)
-    children: int = Field(default=0, ge=0, le=20)
+    adults: Adults = 1
+    children: Children = 0
     styles: list[str] = Field(default_factory=list)
     special_needs: list[str] = Field(default_factory=list)
     transport_preferences: list[str] = Field(default_factory=list)
@@ -45,7 +44,7 @@ class TravelRequirement(BaseModel):
     # 用户点名要去的地点，以及看过上一版行程后提的修改，都是排程的硬约束。
     must_visit: list[str] = Field(default_factory=list)
     # 整趟旅行所有人的总预算（元），含门票、餐饮和住宿，不含城际交通。
-    budget: float | None = Field(default=None, gt=0)
+    budget: Budget | None = None
     avoid_places: list[str] = Field(default_factory=list)
     relaxed_days: list[int] = Field(default_factory=list)
 
@@ -56,17 +55,15 @@ class TravelRequirement(BaseModel):
         return self
 
 
-class TravelRequirementDraft(BaseModel):
+class TravelRequirementDraft(TripWindow):
     """自然语言需求提取的中间结果；缺失字段不会被模型臆造。"""
 
     origin: str | None = None
     destination: str | None = None
     departure_date: date | None = None
     days: int | None = Field(default=None, ge=1, le=30)
-    arrival_time: str | None = Field(default=None, pattern=r"^(?:[01]\d|2[0-3]):[0-5]\d$")
-    departure_time: str | None = Field(default=None, pattern=r"^(?:[01]\d|2[0-3]):[0-5]\d$")
-    adults: int = Field(default=1, ge=1, le=30)
-    children: int = Field(default=0, ge=0, le=20)
+    adults: Adults = 1
+    children: Children = 0
     styles: list[str] = Field(default_factory=list)
     special_needs: list[str] = Field(default_factory=list)
     food_preferences: list[str] = Field(default_factory=list)
@@ -170,3 +167,4 @@ class TravelPlanDraft(BaseModel):
     warnings: list[str] = Field(default_factory=list)
     status: PlanningStatus = "draft"
     degraded_reason: Literal["no_llm_or_provider", "worker_unavailable", "provider_degraded"] | None = None
+    review_notes: list[str] = Field(default_factory=list, exclude_if=lambda v: not v)

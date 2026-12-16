@@ -4,7 +4,7 @@ from datetime import date, timedelta
 
 import pytest
 
-from app.schemas.planning import ResearchTask, TravelRequirement, TravelRequirementDraft
+from app.schemas.planning import TravelRequirement, TravelRequirementDraft
 from app.services.requirements import RequirementExtractor
 
 

@@ -1,10 +1,12 @@
 """
 会话相关的 Pydantic 模型
 """
-from pydantic import BaseModel, ConfigDict, Field
-from typing import Optional
-from datetime import datetime
+
 import uuid
+from datetime import datetime
+from typing import Optional
+
+from pydantic import BaseModel, ConfigDict
 
 
 class ConversationCreate(BaseModel):

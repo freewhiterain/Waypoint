@@ -1,3 +1,5 @@
+import { revisionLabels, confirmedLabels, STYLE_PRESETS } from "@/trip/details";
+import { DetailEditor, useTripDetails } from "@/trip/TripDetails";
 import { useEffect, useState } from "react";
 import clsx from "clsx";
 import { CalendarDays, Check, Clock3, Loader2, MapPin, Pencil, Sparkles } from "lucide-react";
@@ -12,7 +14,7 @@ const FIELD_META: Record<keyof TripValues, { label: string; icon: typeof MapPin;
   days: { label: "天数", icon: Clock3, question: "玩几天？" },
 };
 
-const STYLE_PRESETS = ["特种兵", "标准", "慢游", "吃货", "亲子", "银发"] as const;
+
 
 /**
  * 规划表单：只问后端没能从对话里确定的槽位；三项都齐时直接给出确认。
@@ -24,7 +26,9 @@ export function TripCard({ messageId, trip, interactive }: { messageId: string; 
   const [editing, setEditing] = useState(trip.askFields.length > 0);
   const [touched, setTouched] = useState(false);
   const [notes, setNotes] = useState("");
-  const [travelStyle, setTravelStyle] = useState<(typeof STYLE_PRESETS)[number]>("标准");
+  const conditions = useTripDetails(trip.callId, trip.details, Number(values.days));
+  const travelStyle = conditions.fields.style;
+  const revisions = revisionLabels(trip.revisions, conditions.details?.style ?? trip.details?.style);
 
   useEffect(() => setValues(trip.values), [trip.values]);
 
@@ -33,7 +37,7 @@ export function TripCard({ messageId, trip, interactive }: { messageId: string; 
     keyof TripValues,
     string
   >;
-  const valid = TRIP_FIELDS.every((field) => !errors[field]);
+  const valid = !conditions.error && TRIP_FIELDS.every((field) => !errors[field]);
   const summary = [values.destination, values.departure_date && formatDate(values.departure_date), values.days && `${values.days} 天`]
     .filter(Boolean)
     .join(" · ");
@@ -43,7 +47,7 @@ export function TripCard({ messageId, trip, interactive }: { messageId: string; 
       <div className="inline-flex max-w-full flex-wrap items-center gap-2 rounded-2xl border border-moss-500/30 bg-moss-500/10 px-3.5 py-1.5 text-sm text-moss-600 dark:text-moss-400">
         <Check className="h-4 w-4 shrink-0" />
         <span className="whitespace-nowrap">{trip.status === "completed" ? `已确认：${summary}` : `需求表单：${summary || "未填写"}`}</span>
-        {trip.revisions.map((item, index) => (
+        {[...revisions, ...confirmedLabels(trip.details)].map((item, index) => (
           <span key={`${item}-${index}`} className="whitespace-nowrap text-sun-600 dark:text-sun-300">· {item}</span>
         ))}
         {trip.notes && (
@@ -64,7 +68,8 @@ export function TripCard({ messageId, trip, interactive }: { messageId: string; 
       setEditing(true);
       return;
     }
-    submitTrip(messageId, values, [notes.trim(), `出行风格：${travelStyle}`].filter(Boolean).join("\n"));
+    if (conditions.details) submitTrip(messageId, values, notes.trim(), conditions.details);
+    else submitTrip(messageId, values, notes.trim());
   }
 
   return (
@@ -101,12 +106,12 @@ export function TripCard({ messageId, trip, interactive }: { messageId: string; 
           </div>
         )}
 
-        {trip.revisions.length > 0 && (
+        {revisions.length > 0 && (
           <div className="flex flex-wrap items-center gap-1.5">
             <span className="text-xs text-ink-400">
               {trip.isRevision ? "会按你的修改重新规划：" : "已记下的偏好与要求："}
             </span>
-            {trip.revisions.map((item, index) => (
+            {revisions.map((item, index) => (
               <span key={`${item}-${index}`} className="rounded-full bg-sun-50 px-2.5 py-1 text-xs text-sun-700 dark:bg-sun-500/10 dark:text-sun-300">
                 {item}
               </span>
@@ -214,6 +219,8 @@ export function TripCard({ messageId, trip, interactive }: { messageId: string; 
           </div>
         )}
 
+        <DetailEditor key={trip.callId} model={conditions} disabled={!interactive || submitting || recommending || busy} />
+
         <div>
           <div className="mb-2 flex flex-wrap items-center gap-1.5">
             <span className="mr-1 text-xs text-ink-400">出行风格</span>
@@ -223,7 +230,7 @@ export function TripCard({ messageId, trip, interactive }: { messageId: string; 
                 type="button"
                 aria-pressed={travelStyle === style}
                 className={clsx("chip px-2.5 py-1 text-xs", travelStyle === style && "chip-active")}
-                onClick={() => setTravelStyle(style)}
+                onClick={() => conditions.change({ style })}
               >
                 {style}
               </button>

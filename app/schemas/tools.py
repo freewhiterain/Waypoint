@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+from pydantic import model_validator
+from app.planning.contract import TripDetails
 from datetime import date
 from typing import Any, Literal
 
@@ -72,6 +74,13 @@ class TripFormArguments(BaseModel):
 class TripFormResult(TripFormArguments):
     # 表单里的"补充要求"：想去的地方、忌口、节奏等，提交时解析进需求。
     notes: str = Field(default="", max_length=300)
+    details: TripDetails | None = Field(default=None, exclude_if=lambda value: value is None)
+
+    @model_validator(mode="after")
+    def check_trip_details(self):
+        if self.details:
+            self.details.check_window(self.days)
+        return self
 
 
 class ToolCallPayload(BaseModel):

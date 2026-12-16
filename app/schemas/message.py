@@ -1,10 +1,11 @@
 """
 消息相关的 Pydantic 模型
 """
-from pydantic import BaseModel, ConfigDict, field_validator
-from typing import Optional
-from datetime import datetime
+
 import uuid
+from datetime import datetime
+
+from pydantic import BaseModel, ConfigDict, field_validator
 
 MAX_MESSAGE_LENGTH = 4000
 

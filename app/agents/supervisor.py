@@ -9,6 +9,7 @@
 
 from __future__ import annotations
 
+from app.planning.output import finalize_plan
 import asyncio
 import re
 from typing import Annotated, Any, Literal, TypedDict
@@ -339,7 +340,7 @@ def assemble_draft(
         degraded_reason = "provider_degraded"
     if degraded_reason is not None:
         warnings.append(f"planning_degraded:{degraded_reason}")
-    return TravelPlanDraft(
+    return finalize_plan(TravelPlanDraft(
         requirement=requirement,
         itinerary=itinerary,
         worker_results=results,
@@ -347,7 +348,7 @@ def assemble_draft(
         warnings=list(dict.fromkeys(warnings)),
         status="degraded" if degraded_reason else "draft",
         degraded_reason=degraded_reason,
-    )
+    ))
 
 
 _CANDIDATE_WORKERS = {"attractions", "food", "hotel"}

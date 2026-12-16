@@ -42,11 +42,19 @@ def test_one_day_midday_arrival_keeps_afternoon_and_evening():
 
 
 def test_unrestricted_arrival_and_departure_still_add_notes():
-    day = plan(1, arrival_time="09:00", departure_time="18:00")[0]
+    day = plan(1, arrival_time="09:00", departure_time="21:00")[0]
 
     assert "morning" in periods(day) and "evening" in periods(day)
     assert any("预计 09:00 抵达" in note for note in day.notes)
-    assert any("预计 18:00 离开" in note for note in day.notes)
+    assert any("预计 21:00 离开" in note for note in day.notes)
+
+
+@pytest.mark.parametrize("cutoff", ["17:00", "18:00"])
+def test_departure_before_dinner_does_not_keep_an_evening_stop(cutoff):
+    last_day = plan(2, departure_time=cutoff)[-1]
+    assert not periods(last_day).intersection({"evening", "night"})
+    assert "morning" in periods(last_day)
+
 
 
 def test_multi_day_windows_only_clip_first_and_last_day():

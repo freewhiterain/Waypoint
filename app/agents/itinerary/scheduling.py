@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from app.services.trip_window import respect_trip_window
 from itertools import permutations
 
 from app.places.catalog import is_local_food, named_by
@@ -558,29 +559,7 @@ def build_itinerary(
     hotel_id = selection.hotel_id
     itinerary = ensure_wanted_food(requirement, results, itinerary, costs, hotel_id)
     itinerary = limit_foreign_dinners(requirement, results, itinerary, costs, hotel_id)
-    for day in itinerary:
-        allowed = None
-        if day.day == 1 and requirement.arrival_time:
-            if requirement.arrival_time >= "17:30":
-                allowed = {"evening", "night"}
-                day.notes.append(f"抵达时间 {requirement.arrival_time}，当天仅安排晚间活动。")
-            elif requirement.arrival_time >= "13:00":
-                allowed = {"lunch", "afternoon", "late_afternoon", "evening", "night"}
-                day.notes.append(f"抵达时间 {requirement.arrival_time}，已略去上午安排。")
-            else:
-                day.notes.append(f"预计 {requirement.arrival_time} 抵达。")
-        if day.day == requirement.days and requirement.departure_time:
-            if requirement.departure_time <= "10:30":
-                allowed = (allowed or {"morning", "lunch", "afternoon", "late_afternoon", "evening", "night"}) & {"lunch"}
-                day.notes.append(f"{requirement.departure_time} 出发，已略去景点安排。")
-            elif requirement.departure_time <= "13:30":
-                allowed = (allowed or {"morning", "lunch", "afternoon", "late_afternoon", "evening", "night"}) & {"morning", "lunch"}
-                day.notes.append(f"{requirement.departure_time} 出发，已略去下午和晚间安排。")
-            else:
-                day.notes.append(f"预计 {requirement.departure_time} 离开，预留返程时间。")
-        if allowed is not None:
-            day.slots = [slot for slot in day.slots if slot.period in allowed]
-    return itinerary
+    return respect_trip_window(requirement, itinerary, annotate=True)
 
 
 def previous_stop(

@@ -226,27 +226,29 @@ def _route(text: str) -> tuple[str | None, str | None, tuple[int, int] | None]:
     return _city_name(match.group(1)), _city_name(match.group(2)), match.span()
 
 
+def _booking_clock(match: re.Match[str]) -> str:
+    return f"{int(match.group(1)):02d}:{match.group(2)}"
+
+
 def _booking_times(text: str, route_span: tuple[int, int] | None) -> tuple[str | None, str | None]:
     matches = list(_TIME_RE.finditer(text))
-    if not matches:
-        return None, None
-    arrivals: list[str] = []
-    returns: list[str] = []
+    arrival = departure = None
     for match in matches:
         context = text[max(0, match.start() - 80):match.start()]
-        value = f"{int(match.group(1)):02d}:{match.group(2)}"
         if re.search(r"返程|回程|返航", context):
-            returns.append(value)
+            departure = departure or _booking_clock(match)
         elif re.search(r"到达|抵达|到站|落地|arrival", context, re.I):
-            arrivals.append(value)
+            arrival = arrival or _booking_clock(match)
+        if arrival and departure:
+            return arrival, departure
+
     if route_span and len(matches) >= 2:
-        before, after = [match for match in matches if match.start() >= route_span[0]], []
-        if len(before) >= 2 and not arrivals:
-            arrivals.append(f"{int(before[1].group(1)):02d}:{before[1].group(2)}")
-        if len(returns) == 0 and len(matches) >= 4:
-            returns.append(f"{int(matches[-2].group(1)):02d}:{matches[-2].group(2)}")
-    arrival = arrivals[0] if arrivals else None
-    departure = returns[0] if returns else None
+        if not arrival:
+            route_times = [match for match in matches if match.start() >= route_span[0]]
+            if len(route_times) >= 2:
+                arrival = _booking_clock(route_times[1])
+        if not departure and len(matches) >= 4:
+            departure = _booking_clock(matches[-2])
     return arrival, departure
 
 

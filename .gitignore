@@ -38,6 +38,7 @@ build/
 # 测试缓存
 .pytest_cache/
 .hypothesis/
+.ruff_cache/
 .mypy_cache/
 .coverage
 htmlcov/
@@ -73,7 +74,7 @@ tests/*.md
 # Playwright 浏览器二进制（体积大，按需本地安装）
 .playwright-browsers/
 
-# Skill 工具目录、规划文档（已迁移到 D:\Desktop\project\dev）
+# 本地规划和工具目录，仓库根下的 docs 用于维护项目文档
 .superpowers/
 plan/
-docs/
+/docs/superpowers/

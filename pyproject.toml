@@ -14,6 +14,7 @@ dependencies = [
     "langgraph-prebuilt==1.0.5",
 
     # LLM 集成
+    "langchain-openai~=1.1.7",
 
     # 数据库
     "psycopg[binary,pool]==3.3.2",
@@ -58,13 +59,13 @@ dependencies = [
     "bcrypt~=5.0.0",
     "PyJWT~=2.10.1",
     "email-validator>=2.2",
-    "langchain-openai~=1.1.7",
 ]
 
 [project.optional-dependencies]
 rerank = ["sentence-transformers==3.3.0"]
 memory = ["mem0ai>=2.0.4,<3"]
 dev = [
+    "ruff==0.17.6",
     "pytest~=9.0.2",
     "pytest-asyncio~=1.3.0",
     # 排程引擎的性质测试（tests/test_itinerary_properties.py）
@@ -73,3 +74,17 @@ dev = [
 
 [tool.setuptools.packages.find]
 include = ["app*"]
+
+[tool.pytest.ini_options]
+asyncio_mode = "auto"
+testpaths = ["tests"]
+python_files = ["test_*.py", "*_test.py"]
+python_functions = ["test_*"]
+markers = ["external: 需要真实模型、网络或外部 API 的集成测试"]
+
+[tool.ruff]
+line-length = 100
+src = ["."]
+
+[tool.ruff.lint]
+select = ["E4", "E7", "E9", "F", "RUF059"]
