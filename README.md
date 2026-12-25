@@ -2,78 +2,75 @@
 
 [![CI](https://github.com/freewhiterain/Waypoint/actions/workflows/ci.yml/badge.svg)](https://github.com/freewhiterain/Waypoint/actions/workflows/ci.yml)
 
-> 每一个落脚点，都有依据。
+**用一句话说清想去哪，在地图上看每天怎么走。** WayPoint 把目的地、同行人数、到离时间和预算整理成一张确认卡。你可以先核对条件，再看逐日路线、餐宿和费用，随时替换一站或腾出半天。
 
-WayPoint 是一个基于 **LangGraph** 的多 Agent 旅行规划系统。用户用一句话说出想去哪、玩几天、喜欢什么，
-系统先理解意图、补全缺的信息，再让五个子 Agent 并行研究景点、住宿、美食、天气和市内交通，
-最后由「LLM 选点 + 算法排程 + 约束检查」生成一份按真实路程排好的逐日行程，并在地图上画出每天的路线。
+项目用 **LangGraph** 协调五类研究任务。模型从有来源的候选地点里选点，排程器检查开放时间、路程和预算。仓库内置 10 座城市的 [11,934 条地点记录](#数据来源与边界)。
 
-核心原则是**确定性优先**：日期、分天、先后顺序、交通耗时、开放时间都由代码算和查，模型只负责理解偏好和写描述，
-不编造班次、价格、营业时间或天气。
+[界面预览](#界面预览) · [杭州两日游示例](#杭州两日游示例) · [快速开始](#快速开始) · [架构](#架构) · [测试与评测](#测试与评测) · [主要接口](#主要接口)
 
 ## 界面预览
 
-| 逐日行程 · 费用估算 | 地图路线 |
+| 成都三日游 · 看每一笔费用 | 按天切换 · 看哪几站顺路 |
 | --- | --- |
-| ![行程](assets/screenshots/plan.png) | ![地图](assets/screenshots/map.png) |
-| **按条件推荐城市（深色模式）** | **看过行程后提修改，重新规划** |
-| ![推荐](assets/screenshots/recommend-dark.png) | ![修改](assets/screenshots/revise.png) |
+| ![成都行程草稿，右侧按门票、餐饮和两晚住宿分列估算](assets/screenshots/plan.png) | ![成都地图，三种颜色分别标记三天的停靠点和顺序](assets/screenshots/map.png) |
+| **还没定去哪 · 按条件推荐城市** | **看过草稿再提要求 · 重新排程** |
+| ![深色模式下的目的地推荐对话](assets/screenshots/recommend-dark.png) | ![在已有行程上提出修改意见](assets/screenshots/revise.png) |
+
+上图这趟成都行程按一人一间房估算，门票 341 元、餐饮 807 元、两晚住宿 706 元，合计 **1,854 元**。数字来自截图中的示例，实际价格以出行时为准。
+
+## 杭州两日游示例
+
+> 两个人去杭州玩两天，第一天 10:30 到，第二天 17:00 离开。两人一共 2,000 元，想去西湖，不吃辣，第二天轻松一点。
+
+在确认卡里选好出发日期，核对时间和人数，再提交规划。拿到草稿后，可以用下面三个问题检查安排。
+
+| 想知道什么 | 在哪里看 | 可以怎么改 |
+| --- | --- | --- |
+| 第一天赶得上吗？ | 时间线会按抵达时间、已知路程和开放区间筛选首站。 | 抵达时间改为 13:00，再看上午的安排是否移除。 |
+| 预算够两个人用吗？ | 门票、餐费按人数算，住宿按一间房的晚数算。未标价的项目和交通费没有计入合计。 | 对照省钱版，看看换了哪些餐厅或景点。 |
+| 第二天能按时离开吗？ | 17:00 离开时，排程至少留出 30 分钟机动时间。到车站或机场的路程需要另外核实。 | 在草稿里试用半日备选，或手动移除一站。 |
+
+这段话可以直接拿来体验，具体景点取决于候选数据。遇到必去地点没排上、预算超出或某段路程未知，先看草稿的核对清单。改动后，系统会按新版本重新检查。
 
 ## 功能一览
 
-| 模块 | 说明 |
-| --- | --- |
-| 对话理解 | 每轮一次 LLM 结构化输出同时给出意图和槽位变化；槽位经代码校验后跨轮累积；无 Key 时退回规则 |
-| 问答线路 | ReAct 循环（最多 4 轮工具调用，回答逐字流式输出）：查本地资料、专项研究、估算地点间路程、按地点库价格估算费用 |
-| 规划线路 | 表单只问缺的槽位，三项齐全时直接确认；可让 AI 推荐目的地 |
-| 多轮修改 | 看过行程后说"把熊猫基地换成别的""第二天轻松一点"，修改意见被结构化成约束（排除地点、按天降低强度）重新规划 |
-| 偏好落地 | 喜欢美食 → 每天加一顿上午景点附近的午餐；不吃辣 → 按菜系、店名、推荐菜排除辣味餐厅；默认排除高价位餐厅；表单里可写"还有什么要求" |
-| 硬约束 | 必去地点一定排进行程；总预算按份额筛酒店和餐厅，超了先让模型重选、再由算法换便宜的饭和门票；主题乐园独占一天；晚饭离当天最后一站不超过 45 分钟 |
-| 并行研究 | Supervisor 图按依赖分两批：景点 / 住宿 / 美食 / 天气并行，交通等前面的地点出来再算 |
-| 行程编排 | LLM 只能按 id 选点 → 算法按交通耗时分天排序、换离景点更近的酒店 → 检查开放时间、每日路程、预算，违规原因反馈给 LLM 重选（最多 3 轮），仍不行由算法兜底（去掉最偏的景点、换便宜的） |
-| 证据治理 | 每条事实带来源、查询时间和置信度；证据不支持的地点整条丢弃，不支持的属性只去掉那一项 |
-| 前端 | React 单页应用：流式对话、研究进度、逐日时间线、Leaflet 地图路线、研究依据、深浅色主题 |
-| 评测 | 610+ 个单元/集成测试 + 可判定约束检查（环境层/逻辑层）+ 18 个端到端对话场景 + 9 类模拟用户 + pass^k 稳定性 + 模型评审软质量 + GitHub Actions |
+| 旅行阶段 | 可以做什么 | 实现入口 |
+| --- | --- | --- |
+| 选目的地 | 问天气、查资料、比较路程，或者按偏好推荐城市。问答最多进行 4 轮工具调用。 | [主 Agent](app/services/main_agent.py) · [ReAct 问答](app/services/react_agent.py) |
+| 整理计划 | 粘贴攻略，或从航班、车票和酒店确认信息中提取条件。可按城市分段规划。 | [文本导入](app/services/imports.py) · [多城规划](app/services/multi_city.py) |
+| 确认要求 | 只补缺失的条件。确认卡的改动优先于本次对话，已确认的长期偏好只补空缺，也可以单次关闭。 | [需求合并](app/planning/intake.py) · [偏好读取](app/memory/defaults.py) |
+| 生成路线 | 按依赖并行查询景点、住宿、美食和天气，拿到候选地点后再算交通。明确当天往返时跳过住宿。 | [任务分组](app/agents/planner.py) · [调度图](app/agents/supervisor.py) |
+| 调整草稿 | 交换两天的安排、替换或删除一站、增加自选停靠点，或试试室内备选、半日游、轻松版和省钱版。 | [行程编辑](app/services/plan_editor.py) · [费用估算](app/agents/trip_cost.py) |
+| 保存与分享 | 保存正式行程、查看足迹，或创建可撤销的只读快照。拿到链接的人可以查看快照，分享前请检查内容。 | [行程接口](app/api/v1/planning.py) · [分享接口](app/api/v1/shares.py) |
 
 ## 架构
 
+“想吃当地菜”影响候选餐厅，“下午五点要走”决定当天最晚能排到几点。模型选点时只返回候选 ID，代码根据地点库中的字段计算路程、时间和费用。最后由模型为已经排好的时段补充描述。
+
 ```mermaid
-flowchart LR
-    U[用户] -->|SSE| API[FastAPI]
-    API --> MA[主 Agent<br/>意图 + 槽位]
-    MA -->|问答| RA[ReAct Agent]
-    MA -->|规划| FORM[需求表单]
-    FORM --> SUP
-
-    subgraph SUP[Supervisor 图 · LangGraph]
-        direction LR
-        P[planner] --> D[dispatch]
-        D --> W1[景点] & W2[住宿] & W3[美食] & W4[天气]
-        W1 & W2 & W3 --> W5[交通]
-        W4 & W5 --> R[行程编排<br/>选点 → 排程 → 检查]
-        R --> S[成文]
-    end
-
-    W1 & W2 & W3 -.-> PL[(地点库<br/>1.2 万条)]
-    W1 & W3 -.-> RAG[(Hybrid RAG<br/>BM25 + Dense + RRF)]
-    W4 -.-> OM[Open-Meteo]
-    W5 -.-> AMAP[高德 / 交通图谱]
-    SUP -.-> PG[(PostgreSQL<br/>Checkpointer · 事件 · 草稿)]
+flowchart TD
+    A["对话 · FastAPI 与 SSE"] --> B{"本轮意图"}
+    B -->|问答| C["ReAct · 查资料与工具"]
+    B -->|规划或修改| D["确认卡 · 本次条件与偏好"]
+    D --> E["LangGraph · 生成研究任务"]
+    E --> F["并行找景点、美食和可选住宿"]
+    E --> G["查询天气"]
+    F --> H["按候选地点计算交通耗时"]
+    H --> I["从候选中选点并排程"]
+    G --> I
+    I --> J{"开放时间、路程与预算检查"}
+    J -->|反馈重选| I
+    J -->|通过或结束重选| K["必要时修复 · 生成行程草稿"]
+    K --> L["核对到离时间 · 输出地图与费用"]
 ```
 
 ### 一次规划的数据流
 
-1. **理解**（`app/services/main_agent.py`）：模型返回 `TurnUnderstanding`（意图 + 槽位变化）。
-   `app/services/slots.py` 校验每个值是否有依据：目的地必须是用户说过的或接受的推荐，"国庆"不会被换算成日期，
-   天数必须有"数字 + 时间单位"作依据。
-2. **研究**（`app/agents/supervisor.py` + `app/agents/subagents/`）：地点库覆盖的 10 个城市直接取结构化候选
-   （名称、坐标、开放时间、价格原样带上，不经过模型）；其他城市先检索证据再让模型做结构化分析。
-3. **交通**：景点、住宿、餐厅两两配对算耗时，数据来源依次为交通图谱 → 高德 → 坐标直线距离 → 同区/跨区粗估，
-   高德结果写回图谱；没有真实数据时不编分钟数。
-4. **编排**（`app/agents/itinerary/`：选点 → 排程 → 检查与兜底）：参考 ItiNera（LLM 理解偏好、算法保证顺路）和
-   LLM-Modulo（外部检查器把关）。不想去的地点从候选里去掉，轻松日只排 1 个景点；选点不够时从没选中的候选里
-   给空时段补一个顺路的景点；喜欢美食的行程在上午景点附近排午餐。
-5. **成文**：模型在排好的模板上改写描述，地点、时段、耗时、营业时间、价格一律以模板为准。
+1. **把口语变成条件。** [槽位校验](app/services/slots.py)核对用户表达，确认卡可以纠正识别结果。换城市时去掉旧城市的必去、避开和到离时间，缩短天数时移除超出范围的休息日。
+2. **保留地点依据。** [地点库](data/places/README.md)覆盖的城市直接读取名称、坐标、开放时间和价格。库外城市依赖可检索的资料。证据不足的地点或属性会被过滤，数据不完整时仍可能留下待核实项。
+3. **把路程计入选择。** [交通代价](app/agents/itinerary/travel.py)区分可展示的耗时和用于内部排序的估算。优先使用交通图谱和高德路线，缺少数据时可用坐标估算。地图上的顺序线只用于查看行程。
+4. **检查后再交付。** [编排器](app/agents/itinerary/planner.py)最多进行 3 轮选点、排程与检查。模型选点失败时可按规则选点。路程或预算仍有问题时，[修复逻辑](app/agents/itinerary/repair.py)会尝试去掉偏远景点或降低开销。
+5. **改完重算。** 新生成、手动编辑和多城合并的草稿都经过 [finalize_plan](app/planning/output.py)。它先处理到离时间，再重算本版的 `review_notes`，原始数据源的提示保留在 `warnings` 中。
 
 ## 文档
 
@@ -84,28 +81,56 @@ flowchart LR
 
 ## 快速开始
 
-### 1. 依赖
+### 1. 准备环境
 
-- Python 3.11+、Node 18+、Docker Desktop
+以下命令适用于 Windows PowerShell。需要 Git、Python 3.11+、Node.js 18+ 和运行中的 Docker Desktop。已有仓库时直接在仓库根目录开始，已有 `.env` 时保留原配置。
 
 ```powershell
+git clone https://github.com/freewhiterain/Waypoint.git
+Set-Location Waypoint
 python -m venv .venv
-.venv\Scripts\python.exe -m pip install -e ".[dev]"
+.\.venv\Scripts\python.exe -m pip install -e ".[dev]"
+if (-not (Test-Path .env)) { Copy-Item .env.example .env }
 ```
 
-### 2. 配置
+### 2. 配置并启动
 
-复制 `.env.example` 为 `.env`，至少填写：
+打开 [`.env.example`](.env.example) 的本地副本 `.env`。第一次运行时，先核对以下几项。
 
+| 配置 | 建议 |
+| --- | --- |
+| `POSTGRES_PORT` | **用 `start.bat` 新建数据库容器时填 `15432`。** 脚本把主机的 15432 映射到容器的 5432，示例文件填的是 5432。已有数据库按实际端口填写。 |
+| `JWT_SECRET_KEY` | 使用独立随机值。可在本机运行 `python -c "import secrets; print(secrets.token_hex(32))"` 生成。 |
+| `LLM_API_KEY`、`LLM_BASE_URL`、`LLM_MODEL` | 要体验完整对话和选点，请配置支持结构化输出的 OpenAI 兼容模型。模型不可用时，部分环节可以回退到规则。 |
+| `ENABLE_EXTERNAL_TOOLS` | 默认关闭。需要查询天气、路线和联网资料时设为 `true`，再按需填写 `AMAP_API_KEY` 或搜索服务配置。 |
+
+```powershell
+.\start.bat
 ```
-LLM_API_KEY=sk-...                    # 任意 OpenAI 兼容接口，默认 DeepSeek
-JWT_SECRET_KEY=一段独立的随机字符串
-ENABLE_EXTERNAL_TOOLS=true            # 打开后才会查天气、高德、联网搜索
-AMAP_API_KEY=...                      # 可选：地点间真实耗时
-TAVILY_API_KEY=...                    # 可选：深入研究时联网搜索
+
+[启动脚本](start.bat)会启动 PostgreSQL 17（pgvector）和 Redis，初始化数据库，在缺少前端构建产物时构建网页，随后启动 API。脚本会发布数据库和缓存端口，请在隔离的开发环境使用。密钥只写入本地配置。
+
+打开 [规划页](http://localhost:18000/ui/) 查看应用，访问 [API 文档](http://localhost:18000/docs) 或 [健康检查](http://localhost:18000/api/v1/health/detail) 确认服务状态。
+
+### 手动启动
+
+已有 PostgreSQL（含 pgvector）和 Redis 时，在仓库根目录核对连接配置，用虚拟环境里的 Python 运行以下命令。`scripts.serve_local` 只监听本机回环地址。
+
+```powershell
+.\.venv\Scripts\python.exe scripts/init_db.py
+Set-Location web
+npm ci
+npm run build
+Set-Location ..
+.\.venv\Scripts\python.exe -m scripts.serve_local
 ```
 
-#### 知识库向量检索
+开发前端时，在 `web/` 目录执行 `npm run dev`，访问 [Vite 开发页](http://localhost:5173/ui/)。`/api` 自动代理到 18000 端口。
+
+如需检查模型连接和结构化输出，在虚拟环境运行 `python scripts/test_llm.py`，该步骤会调用模型。使用默认的 DeepSeek 配置时，可先保留 `LLM_DISABLE_THINKING=true`。
+
+<details>
+<summary>可选配置 · 为知识库建立向量索引</summary>
 
 4 GB 服务器可通过 OpenAI 兼容的 Embedding API 生成文档向量和查询向量。下面以阿里云百炼北京地域为例，其他服务商可替换地址、模型和密钥。地址填到 API 根路径，客户端会追加 `/embeddings`。[百炼接口文档](https://help.aliyun.com/zh/model-studio/embedding-interfaces-compatible-with-openai)
 
@@ -121,29 +146,17 @@ ENABLE_CROSS_ENCODER_RERANK=false
 
 已有本机 Ollama 环境可以沿用原地址和模型。4 GB 部署使用默认的词项重排。若要开启本地 CrossEncoder 重排，先安装 `pip install ".[rerank]"`。
 
-`LLM_DISABLE_THINKING` 保持 `true`：DeepSeek 的 thinking 模式不支持强制 `tool_choice`，而结构化输出依赖它。
-
-### 3. 一键启动（Windows）
-
-```powershell
-start.bat
-```
-
-脚本会拉起 PostgreSQL（pgvector）和 Redis 容器、初始化数据库、首次运行时构建前端，然后启动后端并打开
-http://localhost:18000/ui/ 。API 文档在 http://localhost:18000/docs 。
-
-### 手动启动
-
-```powershell
-python scripts/init_db.py          # 业务表、Checkpointer、Store、pgvector
-python scripts/test_llm.py         # 验证模型连接和结构化输出
-cd web; npm install; npm run build; cd ..
-python app/run.py
-```
-
-前端开发：`cd web && npm run dev`，访问 http://localhost:5173/ui/（`/api` 自动代理到 18000）。
+</details>
 
 ## 测试与评测
+
+要先验证杭州示例里的时间和修改逻辑，可以只跑 [时间窗口](tests/test_trip_window.py)、[行程编辑](tests/test_plan_editor.py) 和 [草稿核对](tests/test_trip_quality.py) 三组测试。
+
+```powershell
+.\.venv\Scripts\python.exe -m pytest -q tests/test_trip_window.py tests/test_plan_editor.py tests/test_trip_quality.py
+```
+
+其余命令在已激活的虚拟环境中运行。对话评测需要启动服务，模拟用户和模型评审可能消耗 API 额度。
 
 ```powershell
 python -m ruff check app scripts tests    # 未使用的导入与变量、未定义名称和基础语法检查
@@ -155,16 +168,16 @@ python scripts/eval_simulated_users.py      # 模型扮演用户的多轮对话�
 python scripts/judge_plans.py               # 模型给行程的路线/节奏/贴合/描述打分，挑出该细看的
 ```
 
-评测分三层，思路来自 [ChinaTravel](https://arxiv.org/abs/2412.13682)（ICLR 2026）和 [τ-bench](https://github.com/sierra-research/tau-bench)：
+评测设计参考 [ChinaTravel](https://arxiv.org/abs/2412.13682)（ICLR 2026）和 [τ-bench](https://github.com/sierra-research/tau-bench)。
 
 | 层 | 工具 | 测什么 |
 | --- | --- | --- |
-| 可判定约束 | `app/evaluation/plan_checks.py` | 对结构化行程做程序判定。**环境层**：地点、门票价、营业时间能在地点库对上，描述里写的价格和营业时间与字段一致（防止随口编价）。**逻辑层**：天数和日期、跨天不重复、必去/不去的地点、轻松的天、每天有晚饭、时段落在营业时间内 |
-| 固定台词场景 | `scripts/eval_dialogues.py` | 17 个多轮场景：完整槽位、缺日期、多轮补充、出发地、必去地点、夜景、带老人、中途改目的地、规划后再修改、问答、推荐、闲聊、越界。报告交付率 DR、环境通过率 EPR、逻辑通过率 LPR、最终通过率 FPR |
-| 模拟用户 | `scripts/eval_simulated_users.py` | 每个场景只给模型一个隐藏目标和说话风格（话少、先寒暄、中途改主意、日期后补），台词现编。判定能否进入规划、需求是否理解对、行程是否过检查 |
-| 软质量 | `scripts/judge_plans.py` | 模型按路线、节奏、贴合、描述四项打 1~5 分并写理由，按总分从低到高列出。分数没和人工标注对齐，不作通过门槛，只用来挑出值得读完整对话的行程 |
+| 可判定约束 | [plan_checks.py](app/evaluation/plan_checks.py) | 比对地点库和行程里的票价、开放时间，检查天数、日期、重复地点、必去与避开要求、休息日和用餐安排。 |
+| 固定台词场景 | [eval_dialogues.py](scripts/eval_dialogues.py) | 27 个场景覆盖条件补充、临时换城市、多城和规划后修改等。分别报告交付率 DR、环境通过率 EPR、逻辑通过率 LPR 和最终通过率 FPR。 |
+| 模拟用户 | [eval_simulated_users.py](scripts/eval_simulated_users.py) | 给模型一个隐藏目标和说话风格，让它在多轮对话中临时组织语言，检查需求理解和行程交付。 |
+| 模型评审 | [judge_plans.py](scripts/judge_plans.py) | 对路线、节奏、贴合度和描述分别打 1 到 5 分，用于筛选需要人工复核的行程。分数未与人工标注校准。 |
 
-模型输出有随机性，单次通过不代表稳定：`--repeat N` 报告 pass^N（N 次全过的场景占比），并列出时好时坏的场景。
+模型输出有随机性。`--repeat N` 报告 pass^N（N 次全过的场景占比），并列出时好时坏的场景。
 调优流程按 [error analysis](https://hamel.dev/blog/posts/evals-faq/why-is-error-analysis-so-important-in-llm-evals-and-how-is-it-performed.html)
 的做法：读失败的完整对话（`logs/*.json`），找第一个出错的环节，归类计数，先修最常见的一类，并把它固化成单元测试。
 
@@ -194,21 +207,25 @@ data/documents/    RAG 文档（开发用模拟资料）
 
 ## 主要接口
 
-- `POST /api/v1/chat/stream/{conversation_id}`：SSE 对话，每轮在这里判断意图、填槽位。
-- `POST /api/v1/chat/tools/{call_id}/result`：提交需求表单，触发规划并以 SSE 返回研究进度和行程。
-- `GET /api/v1/chat/history/{conversation_id}`：会话历史（含表单状态和行程结构化结果）。
-- `GET /api/v1/drafts/{conversation_id}`：会话当前的行程草稿。
-- `POST /api/v1/tasks`：直接提交结构化需求执行规划。
+以下路径以服务根地址为起点。请求体和认证方式见启动后的 [OpenAPI 文档](http://localhost:18000/docs)。
+
+- `POST /api/v1/chat/stream/{conversation_id}` 以 SSE 返回对话结果，每轮判断意图并提取条件。
+- `POST /api/v1/chat/tools/{call_id}/result` 提交需求表单，触发规划并以 SSE 返回研究进度和行程。
+- `GET /api/v1/chat/history/{conversation_id}` 查询会话历史（含表单状态和行程结构化结果）。
+- `GET /api/v1/drafts/{conversation_id}` 读取会话当前的行程草稿。
+- `POST /api/v1/tasks` 直接提交结构化需求执行规划。
+- `POST /api/v1/tasks/multi-city` 按城市分段规划。
+- `POST /api/v1/drafts/mutate` 编辑草稿，`POST /api/v1/drafts/variant` 生成省钱版或轻松版。
+- `POST /api/v1/shares` 创建只读快照，`DELETE /api/v1/shares/{token}` 撤销分享。
 
 ## 数据来源与边界
 
-- **地点库**（`data/places/`）：北京、上海、广州、深圳、成都、重庆、杭州、南京、苏州、武汉 10 城约 1.2 万条景点、
-  餐厅、住宿，来自 [ChinaTravel](https://huggingface.co/datasets/LAMDA-NeSy/ChinaTravel-Sandbox) 静态快照。
-- **联网搜索**：开启 `ENABLE_EXTERNAL_TOOLS` 后按已配置的 DeepSeek、Tavily、SearXNG 顺序调用。DeepSeek 使用 `DEEPSEEK_SEARCH_API_KEY` 和 `DEEPSEEK_SEARCH_URL`，通过 Bearer 鉴权发送 `query`、`count`、`need_content`，将返回的标题、链接和摘要转换为项目的 Evidence。Tavily 使用 `TAVILY_API_KEY` 和 `TAVILY_SEARCH_URL`，保留自己的请求格式。[DeepSeek 搜索接口](https://api-docs.deepseek.com/zh-cn/guides/search/)
-- **网页地图**：在项目根目录的 `.env` 中填写 `MAP_TILE_URL`（含 `{z}`、`{x}`、`{y}` 的兼容 XYZ 底图模板）、`MAP_TILE_ATTRIBUTION`（公开署名文本）。模板使用 `{s}` 时设置 `MAP_TILE_SUBDOMAINS`。选择与现有坐标匹配的底图。配置修改后重启后端，再打开地图即可生效。瓦片地址会发送给浏览器。
-- **天气**：Open-Meteo（16 天，免费版仅限非商业用途），高德作备用。
-- **路程**：交通图谱（表 `travelroute`）→ 高德 → 坐标估算。
-- 没有可用数据源时明确说明查不到；不提供购票、预订、支付等交易功能。
+- **地点库**（`data/places/`）覆盖北京、上海、广州、深圳、成都、重庆、杭州、南京、苏州、武汉 10 城共 11,934 条记录（景点 3,413 条、餐厅 4,655 条、住宿 3,866 条）。[数据说明与许可](data/places/README.md)记录了转换方式和版本。数据来自 [ChinaTravel](https://huggingface.co/datasets/LAMDA-NeSy/ChinaTravel-Sandbox) 静态快照。
+- **联网搜索**在开启 `ENABLE_EXTERNAL_TOOLS` 后按已配置的 DeepSeek、Tavily、SearXNG 顺序调用。DeepSeek 使用 `DEEPSEEK_SEARCH_API_KEY` 和 `DEEPSEEK_SEARCH_URL`，通过 Bearer 鉴权发送 `query`、`count`、`need_content`，将返回的标题、链接和摘要转换为项目的 Evidence。Tavily 使用 `TAVILY_API_KEY` 和 `TAVILY_SEARCH_URL`，保留自己的请求格式。[DeepSeek 搜索接口](https://api-docs.deepseek.com/zh-cn/guides/search/)
+- **网页地图**需要在项目根目录的 `.env` 中填写 `MAP_TILE_URL`（含 `{z}`、`{x}`、`{y}` 的兼容 XYZ 底图模板）、`MAP_TILE_ATTRIBUTION`（公开署名文本）。模板使用 `{s}` 时设置 `MAP_TILE_SUBDOMAINS`。选择与现有坐标匹配的底图。配置修改后重启后端，再打开地图即可生效。瓦片地址会发送给浏览器。
+- **天气**使用 Open-Meteo，高德作为备用。超出预报范围的日期需在出发前再查。
+- **路程**优先使用交通图谱（表 `travelroute`），其次是高德路线和坐标估算。
+- 出发前请再次确认票价、营业时间和交通。项目不提供购票、预订或支付功能。
 
 ## 技术栈
 
