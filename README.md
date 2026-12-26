@@ -49,22 +49,12 @@
 
 “想吃当地菜”影响候选餐厅，“下午五点要走”决定当天最晚能排到几点。模型选点时只返回候选 ID，代码根据地点库中的字段计算路程、时间和费用。最后由模型为已经排好的时段补充描述。
 
-```mermaid
-flowchart TD
-    A["对话 · FastAPI 与 SSE"] --> B{"本轮意图"}
-    B -->|问答| C["ReAct · 查资料与工具"]
-    B -->|规划或修改| D["确认卡 · 本次条件与偏好"]
-    D --> E["LangGraph · 生成研究任务"]
-    E --> F["并行找景点、美食和可选住宿"]
-    E --> G["查询天气"]
-    F --> H["按候选地点计算交通耗时"]
-    H --> I["从候选中选点并排程"]
-    G --> I
-    I --> J{"开放时间、路程与预算检查"}
-    J -->|反馈重选| I
-    J -->|通过或结束重选| K["必要时修复 · 生成行程草稿"]
-    K --> L["核对到离时间 · 输出地图与费用"]
-```
+<picture>
+  <source media="(max-width: 600px) and (prefers-color-scheme: dark)" srcset="assets/architecture/waypoint-mobile-dark.png">
+  <source media="(max-width: 600px)" srcset="assets/architecture/waypoint-mobile-light.png">
+  <source media="(prefers-color-scheme: dark)" srcset="assets/architecture/waypoint-dark.png">
+  <img src="assets/architecture/waypoint-light.png" alt="WayPoint 旅行规划系统架构。主 Agent 将问答交给 ReAct，用户确认需求后由 LangGraph 分批调度景点、美食、住宿、交通和天气研究。核验来源后，模型选点，代码排程并校验，进度与行程通过 SSE 返回前端。">
+</picture>
 
 ### 一次规划的数据流
 
