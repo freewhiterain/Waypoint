@@ -56,6 +56,10 @@
   <img src="assets/architecture/waypoint-light.png" alt="WayPoint 旅行规划系统架构。主 Agent 将问答交给 ReAct，用户确认需求后由 LangGraph 分批调度景点、美食、住宿、交通和天气研究。核验来源后，模型选点，代码排程并校验，进度与行程通过 SSE 返回前端。">
 </picture>
 
+### 分层架构详图
+
+![WayPoint 分层架构。前端通过 FastAPI 提交需求，LangGraph 调度研究和排程，SSE 返回进度与行程。下方列出地点库、PostgreSQL、Redis 及外部服务。](assets/architecture/waypoint-layers.png)
+
 ### 一次规划的数据流
 
 1. **把口语变成条件。** [槽位校验](app/services/slots.py)核对用户表达，确认卡可以纠正识别结果。换城市时去掉旧城市的必去、避开和到离时间，缩短天数时移除超出范围的休息日。
