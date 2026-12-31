@@ -104,8 +104,13 @@ class LocalKnowledgeService:
         return retriever
 
 
-@lru_cache(maxsize=1)
 def get_local_knowledge_service() -> LocalKnowledgeService:
+    # A retriever can keep the embedding client alive beyond the current request.
+    return _knowledge_for_scope(settings.is_model_owner)
+
+
+@lru_cache(maxsize=2)
+def _knowledge_for_scope(owner: bool) -> LocalKnowledgeService:
     return LocalKnowledgeService()
 
 

@@ -7,7 +7,7 @@ from app.config import DEGRADED_PLANNING_MARKER, DEGRADED_PLANNING_REASON, setti
 
 def _planning_llm() -> Any | None:
     """规划用的 LLM；未配置 Key 或初始化失败时返回 None。"""
-    if not settings.llm_api_key.strip():
+    if not settings.effective_llm_key.strip():
         return None
     try:
         from app.core.llm import get_llm
@@ -29,6 +29,13 @@ def create_planning_registry() -> tuple[Any, str | None]:
 
     llm = _planning_llm()
     return create_default_subagent_registry(llm=llm, place_catalog=get_place_catalog()), None if llm is not None else DEGRADED_PLANNING_REASON
+
+
+def request_registry(state):
+    # The process-wide registry is built at startup, outside any owner's scope.
+    if settings.is_model_owner:
+        return create_planning_registry()
+    return getattr(state, "planning_registry", None), getattr(state, "planning_fallback_reason", None)
 
 
 async def run_travel_planning(requirement, **kwargs):

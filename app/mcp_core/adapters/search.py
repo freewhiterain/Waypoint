@@ -19,7 +19,7 @@ from app.utils.logger import app_logger
 
 class TavilySearchAdapter:
     def __init__(self, api_key: str | None = None, executor: ResilientExecutor | None = None):
-        self.api_key = api_key if api_key is not None else settings.tavily_api_key
+        self.api_key = api_key if api_key is not None else settings.effective_tavily_key
         self.executor = executor or ResilientExecutor(
             timeout_seconds=settings.external_timeout_seconds,
             max_retries=settings.external_max_retries,
@@ -82,7 +82,7 @@ class DeepSeekSearchAdapter:
             async with httpx.AsyncClient(timeout=settings.external_timeout_seconds, trust_env=False) as client:
                 response = await client.post(
                     settings.deepseek_search_url,
-                    headers={"Authorization": f"Bearer {settings.deepseek_search_api_key}"},
+                    headers={"Authorization": f"Bearer {settings.effective_search_key}"},
                     json={"query": keywords, "count": count, "need_content": False},
                 )
                 response.raise_for_status()
@@ -278,10 +278,10 @@ def default_search_adapter() -> FallbackSearchAdapter | None:
     """依次使用已配置的 DeepSeek、Tavily 和 SearXNG。"""
     adapters: list[SearchAdapter] = []
     endpoints = []
-    if settings.deepseek_search_api_key.strip():
+    if settings.effective_search_key.strip():
         adapters.append(DeepSeekSearchAdapter())
         endpoints.append(("deepseek", settings.deepseek_search_url))
-    if settings.tavily_api_key:
+    if settings.effective_tavily_key:
         adapters.append(TavilySearchAdapter())
         endpoints.append(("tavily", settings.tavily_search_url))
     if settings.searxng_url:

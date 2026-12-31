@@ -49,7 +49,7 @@ class RequirementExtractor:
     ) -> TravelRequirementDraft:
         today = today or shanghai_today()
         draft = self._extract_rules(text, today)
-        if not draft.missing_fields() or not use_llm or not settings.llm_api_key:
+        if not draft.missing_fields() or not use_llm or not settings.effective_llm_key:
             return draft
         try:
             from app.core.llm import get_llm

@@ -237,7 +237,7 @@ class AmapRouteProvider:
         executor: ResilientExecutor | None = None,
     ):
         self.store = store
-        self.api_key = api_key if api_key is not None else settings.amap_api_key
+        self.api_key = api_key if api_key is not None else settings.effective_amap_key
         self.client = client
         self.resolved_coordinates: dict[str, tuple[float, float]] = {}
         self.executor = executor or ResilientExecutor(

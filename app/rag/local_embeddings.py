@@ -22,7 +22,7 @@ def get_embeddings() -> OpenAIEmbeddings:
     endpoint = urlsplit(base_url)
     if endpoint.scheme not in {"http", "https"} or not endpoint.hostname:
         raise ValueError("EMBEDDING_BASE_URL 需要填写向量服务的完整 HTTP(S) 地址")
-    api_key = settings.embedding_api_key.strip()
+    api_key = settings.effective_embedding_key.strip()
     if not api_key:
         if endpoint.hostname not in {"localhost", "127.0.0.1", "::1"}:
             raise ValueError("云端向量服务需要配置 EMBEDDING_API_KEY")

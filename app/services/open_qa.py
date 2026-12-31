@@ -37,7 +37,7 @@ async def answer_open_question(query: str) -> str:
         missing = f"本地资料里暂时没有{where}的相关内容。" if where else "暂时没有查到相关的本地资料。"
         return missing + "告诉我想去的城市、天数和出发日期，我可以直接帮你排行程。"
 
-    if not settings.llm_api_key:
+    if not settings.effective_llm_key:
         lines = ["为你找到以下相关资料：", ""]
         lines.extend(f"- {_line(item)}" for item in evidence[:4])
         return "\n".join(lines)

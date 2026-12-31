@@ -97,14 +97,15 @@ async def create_planning_task(
         defaults = {}
     requirement = apply_preference_defaults(requirement, defaults)
     app_state = getattr(getattr(request, "app", None), "state", None)
+    registry, fallback_reason = agent_factory.request_registry(app_state)
     draft = await run_travel_planning(
         requirement,
         checkpointer=await get_checkpointer(),
         event_service=event_service,
         task_id=task_id,
         user_id=str(user.id),
-        registry=getattr(app_state, "planning_registry", None),
-        fallback_reason=getattr(app_state, "planning_fallback_reason", None),
+        registry=registry,
+        fallback_reason=fallback_reason,
         conversation_id=conversation_id,
     )
     draft_record = None

@@ -1,7 +1,7 @@
 """
 API 依赖项
 """
-from typing import Annotated
+from typing import Annotated, AsyncIterator
 
 from fastapi import Depends, HTTPException, Path, status
 from fastapi.security import HTTPBearer, HTTPAuthorizationCredentials
@@ -9,6 +9,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy import select
 from app.models.base import get_db
 from app.models.user import User
+from app.config import model_scope
 from app.utils.security import decode_access_token
 
 
@@ -23,7 +24,7 @@ ConversationId = Annotated[
 async def get_current_user(
     credentials: HTTPAuthorizationCredentials = Depends(security),
     db: AsyncSession = Depends(get_db)
-) -> User:
+) -> AsyncIterator[User]:
     """
     获取当前登录用户（依赖注入）
 
@@ -62,4 +63,6 @@ async def get_current_user(
             detail="用户不存在"
         )
 
-    return user
+    # The identity comes from the verified token and database, never request fields.
+    with model_scope(user.id):
+        yield user

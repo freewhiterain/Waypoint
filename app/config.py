@@ -3,6 +3,9 @@
 使用 pydantic-settings 管理环境变量
 """
 import os
+from contextlib import contextmanager
+from contextvars import ContextVar
+from uuid import UUID
 from urllib.parse import quote
 from sqlalchemy.engine import URL
 from pydantic_settings import BaseSettings, SettingsConfigDict
@@ -12,6 +15,17 @@ from functools import lru_cache
 BASE_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 DEGRADED_PLANNING_REASON = "no_llm_or_provider"
 DEGRADED_PLANNING_MARKER = "planning_degraded:no_llm_or_provider"
+_model_user: ContextVar[UUID | None] = ContextVar("model_user", default=None)
+
+
+@contextmanager
+def model_scope(user_id: UUID):
+    """Bind authenticated identity to this request, including its streaming tasks."""
+    token = _model_user.set(user_id)
+    try:
+        yield
+    finally:
+        _model_user.reset(token)
 
 # ======== 环境兼容性修复（课件没有，但本地环境必需） ========
 # 问题：本机开了代理（如 Clash 端口 7897）时，发往本机服务（Ollama、数据库）的请求
@@ -48,6 +62,47 @@ class Settings(BaseSettings):
     # ============== LLM 配置 ==============
     # 供应商无关：换模型只改 .env，不动代码。当前用 DeepSeek 的 OpenAI 兼容接口。
     llm_api_key: str = Field(default="", alias="LLM_API_KEY", repr=False)
+    # Dedicated credentials never become public defaults, even if the owner is unset.
+    model_owner_id: UUID | None = Field(default=None, alias="MODEL_OWNER_ID", repr=False, exclude=True)
+    owner_llm_key: str = Field(default="", alias="OWNER_LLM_KEY", repr=False, exclude=True)
+    owner_embedding_key: str = Field(default="", alias="OWNER_EMBEDDING_KEY", repr=False, exclude=True)
+
+    @property
+    def is_model_owner(self) -> bool:
+        return self.model_owner_id is not None and _model_user.get() == self.model_owner_id
+
+    @property
+    def isolate_models(self) -> bool:
+        # Changing a global key must never enable paid AI for anonymous production users.
+        return (
+            self.app_env.lower() not in {"development", "dev", "test"}
+            or self.model_owner_id is not None
+            or bool(self.owner_llm_key or self.owner_embedding_key)
+        )
+
+    def _permitted_key(self, key: str) -> str:
+        return key if not self.isolate_models or self.is_model_owner else ""
+
+    @property
+    def effective_llm_key(self) -> str:
+        return self._permitted_key(self.owner_llm_key or self.llm_api_key)
+
+    @property
+    def effective_embedding_key(self) -> str:
+        return self._permitted_key(self.owner_embedding_key or self.embedding_api_key)
+
+    @property
+    def effective_amap_key(self) -> str:
+        return self._permitted_key(self.amap_api_key)
+
+    @property
+    def effective_tavily_key(self) -> str:
+        return self._permitted_key(self.tavily_api_key)
+
+    @property
+    def effective_search_key(self) -> str:
+        return self._permitted_key(self.deepseek_search_api_key)
+
     llm_model: str = Field(default="deepseek-v4-flash", alias="LLM_MODEL")
     llm_base_url: str = Field(
         default="https://api.deepseek.com",

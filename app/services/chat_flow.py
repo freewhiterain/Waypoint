@@ -141,7 +141,7 @@ def _plan_digest(result: dict) -> str:
 
 def _react_llm():
     """线路 1 的 ReAct 用的模型；没配 Key 或初始化失败时返回 None，改走固定流程。"""
-    if not settings.llm_api_key.strip():
+    if not settings.effective_llm_key.strip():
         return None
     try:
         from app.core.llm import get_llm

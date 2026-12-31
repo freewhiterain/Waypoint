@@ -95,7 +95,7 @@ async def recommend_destinations(
     profiles = city_profiles()
     conditions = _conditions(partial_values, context)
     picks: list[CityPick] = []
-    if profiles and settings.llm_api_key:
+    if profiles and settings.effective_llm_key:
         try:
             from app.core.llm import get_llm
 

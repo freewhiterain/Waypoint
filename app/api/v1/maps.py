@@ -61,7 +61,7 @@ def _decode_polyline(data: dict) -> list[list[float]]:
 async def _request_amap(points: list[MapPoint], mode: Literal["driving", "walking"]) -> list[list[float]]:
     coordinates = [f"{point.lng},{point.lat}" for point in points]
     params = {
-        "key": settings.amap_api_key,
+        "key": settings.effective_amap_key,
         "origin": coordinates[0],
         "destination": coordinates[-1],
         "output": "JSON",
@@ -94,7 +94,7 @@ async def map_tiles():
 async def map_route(data: MapRouteRequest):
     points = data.points
     straight = _straight(points)
-    if not settings.enable_external_tools or not settings.amap_api_key:
+    if not settings.enable_external_tools or not settings.effective_amap_key:
         return {"polyline": straight, "source": "straight"}
 
     cache_key = f"amap:route:{data.mode}:" + ";".join(f"{p.lat:.6f},{p.lng:.6f}" for p in points)
@@ -123,7 +123,7 @@ def _nearby_item(name: str, address: str, lat: float, lng: float, distance_m: in
 
 async def _request_amap_nearby(lat: float, lng: float, keyword: str, city: str, radius: int) -> list[dict]:
     params = {
-        "key": settings.amap_api_key,
+        "key": settings.effective_amap_key,
         "location": f"{lng},{lat}",
         "keywords": keyword,
         "radius": radius,
@@ -205,7 +205,7 @@ async def map_nearby(
     radius: int = Query(default=1000, ge=1, le=50000),
     _user: User = Depends(get_current_user),
 ):
-    if settings.enable_external_tools and settings.amap_api_key:
+    if settings.enable_external_tools and settings.effective_amap_key:
         cache_key = f"amap:nearby:{lat:.6f}:{lng:.6f}:{keyword.strip()}:{city.strip()}:{radius}"
         try:
             places = await nearby_executor.execute(

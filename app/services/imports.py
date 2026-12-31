@@ -110,7 +110,7 @@ def _guide_preferences(text: str) -> tuple[list[str], list[str]]:
 
 async def _llm_extract(text: str, schema: type[BaseModel], instruction: str, llm: Any | None) -> BaseModel | None:
     model = llm
-    if model is None and settings.llm_api_key.strip():
+    if model is None and settings.effective_llm_key.strip():
         try:
             from app.core.llm import get_llm
 

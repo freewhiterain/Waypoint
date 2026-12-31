@@ -86,6 +86,8 @@ def get_llm(temperature: float | None = None) -> StructuredChatOpenAI:
     每次返回新的实例（temperature 等参数按调用方变化），但底层 httpx
     客户端是共享的。
     """
+    if not settings.effective_llm_key.strip():
+        raise RuntimeError("当前账号未启用在线模型")
     http_client_sync, http_async_client = _shared_http_clients()
 
     extra_body: dict[str, Any] = {}
@@ -97,7 +99,7 @@ def get_llm(temperature: float | None = None) -> StructuredChatOpenAI:
     return StructuredChatOpenAI(
         model=settings.llm_model,
         base_url=settings.llm_base_url,
-        api_key=settings.llm_api_key,
+        api_key=settings.effective_llm_key,
         temperature=settings.llm_temperature if temperature is None else temperature,
         max_tokens=settings.llm_max_tokens,
         streaming=True,

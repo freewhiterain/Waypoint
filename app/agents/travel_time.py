@@ -158,7 +158,7 @@ def default_travel_time_service() -> TravelTimeService:
 
     store = RouteGraphStore()
     providers: list[TravelTimeProvider] = [RouteGraphProvider(store)]
-    if settings.enable_external_tools and settings.amap_api_key:
+    if settings.enable_external_tools and settings.effective_amap_key:
         providers.append(AmapRouteProvider(store=store))
     providers.extend([StraightLineProvider(), DistrictEstimateProvider()])
     return TravelTimeService(providers)

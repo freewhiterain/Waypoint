@@ -247,7 +247,7 @@ class MainAgentService:
         return False
 
     def _llm_enabled(self) -> bool:
-        return self.use_llm is not False and bool(settings.llm_api_key)
+        return self.use_llm is not False and bool(settings.effective_llm_key)
 
     async def _slot_update_by_rules(self, message: str) -> SlotUpdate:
         """正则提取当前消息里的槽位。默认值（1 个大人、0 个孩子）不算"用户说过"。"""

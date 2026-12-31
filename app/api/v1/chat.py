@@ -6,6 +6,7 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.dependencies import ConversationId, get_current_user
+from app.agents.factory import request_registry
 from app.models.base import get_db
 from app.models.conversation import Conversation
 from app.models.message import Message
@@ -48,7 +49,7 @@ async def stream_chat(
         await db.commit()
 
     app_state = getattr(getattr(request, "app", None), "state", None)
-    registry = getattr(app_state, "planning_registry", None)
+    registry, _ = request_registry(app_state)
     draft_repository = getattr(app_state, "draft_repository", None)
     return StreamingResponse(
         generate_sse_stream(

@@ -198,7 +198,7 @@ async def synthesize_itinerary_with_llm(
     template: list[ItineraryDay],
 ) -> list[ItineraryDay]:
     """用 LLM 基于 Worker 证据润色行程；失败或无 Key 时退回模板。"""
-    if not settings.llm_api_key:
+    if not settings.effective_llm_key:
         return template
     try:
         from app.core.llm import get_llm
@@ -390,7 +390,7 @@ async def _geocode_itinerary_options(
     results: list[WorkerResult],
     itinerary: list[ItineraryDay],
 ) -> None:
-    if not settings.enable_external_tools or not settings.amap_api_key:
+    if not settings.enable_external_tools or not settings.effective_amap_key:
         return
     missing = [
         option for option in _options_for_itinerary(results, itinerary)
@@ -568,7 +568,7 @@ def create_supervisor_graph(
             for key, coordinates in response.resolved_coordinates.items()
         }
         _hydrate_option_coordinates(results, resolved_coordinates)
-        if settings.enable_external_tools and settings.amap_api_key:
+        if settings.enable_external_tools and settings.effective_amap_key:
             preview, _ = schedule_by_rules(requirement, results)
             await _geocode_itinerary_options(requirement, results, preview)
         itinerary, scheduling_warnings = await plan_itinerary(requirement, results, llm=planning_llm)

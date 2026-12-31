@@ -28,7 +28,7 @@ class AmapWeatherAdapter:
         executor: ResilientExecutor | None = None,
         client: httpx.AsyncClient | None = None,
     ):
-        self.api_key = api_key if api_key is not None else settings.amap_api_key
+        self.api_key = api_key if api_key is not None else settings.effective_amap_key
         self.executor = executor or ResilientExecutor(
             timeout_seconds=settings.external_timeout_seconds,
             max_retries=settings.external_max_retries,
