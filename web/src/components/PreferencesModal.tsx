@@ -1,3 +1,4 @@
+import TrialPanel from "./TrialPanel";
 import { useEffect, useMemo, useState } from "react";
 import { Check, Loader2, Trash2, X } from "lucide-react";
 import { api, type ApprovalRecord, type PreferenceRecord } from "@/api/client";
@@ -110,6 +111,7 @@ export function PreferencesModal({ onClose }: { onClose: () => void }) {
           </div>
           <button className="btn-ghost h-9 w-9 p-0" onClick={() => void closeModal()} disabled={loading} aria-label="关闭偏好设置"><X className="h-4 w-4" /></button>
         </header>
+        <TrialPanel />
 
         <div className="mt-5">
           <h3 className="text-sm font-medium">已确认偏好</h3>

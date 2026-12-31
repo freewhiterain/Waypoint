@@ -66,7 +66,7 @@ async function errorMessage(response: Response): Promise<string> {
   return `请求失败（${response.status}）`;
 }
 
-async function request<T>(method: string, path: string, body?: unknown): Promise<T> {
+export async function request<T>(method: string, path: string, body?: unknown): Promise<T> {
   const send = (extra: Record<string, string> = {}) => fetch(path, {
     method,
     headers: { ...headers(body !== undefined), ...extra },

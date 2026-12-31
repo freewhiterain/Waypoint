@@ -1,0 +1,14 @@
+.panel { --trial: #1462c8; border: 1px solid color-mix(in srgb, currentColor 16%, transparent); border-radius: 16px; margin: 12px 0; color: inherit; font: inherit; font-size: 14px; }
+.panel summary { display: flex; align-items: center; gap: 10px; padding: 15px 16px; list-style: none; font-weight: 650; cursor: pointer; }
+.panel summary::-webkit-details-marker { display: none; }
+.panel summary svg:last-child { margin-left: auto; transition: transform .2s; }
+.panel[open] summary svg:last-child { transform: rotate(180deg); }
+.content { display: grid; gap: 12px; padding: 0 16px 16px; min-width: 0; }
+.content p { margin: 0; font-size: 13px; line-height: 1.65; opacity: .85; }
+.content progress { accent-color: var(--trial); height: 7px; width: 100%; }
+.row { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; }
+.row strong { font-size: 22px; font-variant-numeric: tabular-nums; }
+.content input, .content select { flex: 1 1 120px; min-width: 0; font: inherit; color: inherit; border: 1px solid color-mix(in srgb, currentColor 23%, transparent); padding: 10px; border-radius: 10px; background: transparent; }
+.content button { background: var(--trial); border: 0; cursor: pointer; font: inherit; font-weight: 600; color: white; border-radius: 10px; padding: 10px 16px; }
+.content button:disabled { opacity: .5; cursor: default; }
+.content .link { padding: 3px 0; color: inherit; font-size: 13px; text-decoration: underline; text-underline-offset: 4px; background: transparent; justify-self: start; }
