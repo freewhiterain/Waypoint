@@ -1,10 +1,12 @@
 """
 用户管理 API
 """
-from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi import APIRouter, Request, Depends, HTTPException, status
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy import select
+from app import abuse
+from fastapi.concurrency import run_in_threadpool
 from app.models.base import get_db
 from app.models.user import User
 from app.schemas.user import UserRegister, UserLogin, UserResponse, TokenResponse
@@ -18,10 +20,12 @@ router = APIRouter(prefix="/users", tags=["用户管理"])
 @router.post("/register", response_model=TokenResponse)
 async def register(
     user_data: UserRegister,
+    request: Request,
     db: AsyncSession = Depends(get_db)
 ):
     """用户注册"""
 
+    await run_in_threadpool(abuse.signup, request, user_data.email)
     # 检查用户名是否存在
     result = await db.execute(select(User).where(User.username == user_data.username))
     if result.scalar_one_or_none():
@@ -69,10 +73,12 @@ async def register(
 @router.post("/login", response_model=TokenResponse)
 async def login(
     credentials: UserLogin,
+    request: Request,
     db: AsyncSession = Depends(get_db)
 ):
     """用户登录"""
 
+    await abuse.login(request, credentials.username)
     # 查询用户
     result = await db.execute(select(User).where(User.username == credentials.username))
     user = result.scalar_one_or_none()
@@ -83,6 +89,7 @@ async def login(
             detail="用户名或密码错误"
         )
 
+    await run_in_threadpool(abuse.success, request)
     # 生成 JWT
     access_token = create_access_token(data={"sub": str(user.id)})
 

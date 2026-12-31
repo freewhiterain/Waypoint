@@ -7,6 +7,7 @@ from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import HTMLResponse, RedirectResponse
 from fastapi.staticfiles import StaticFiles
+from app import abuse
 from app.agents.factory import create_planning_registry
 from app.config import settings
 from app.governance.drafts import PostgresDraftRepository
@@ -106,6 +107,8 @@ else:
     async def ui_missing():
         return HTMLResponse(_WEB_MISSING)
 
+app.include_router(abuse.router)
+app.add_middleware(abuse.Ingress)
 app.add_middleware(
     CORSMiddleware,
     allow_origins=settings.cors_origin_list,

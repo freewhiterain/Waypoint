@@ -1,5 +1,5 @@
 import pytest
-from fastapi import HTTPException
+from fastapi import HTTPException, Request
 from sqlalchemy.exc import IntegrityError
 
 from app.api.v1 import users
@@ -32,7 +32,7 @@ async def test_register_rolls_back_and_returns_bad_request_on_integrity_error(mo
     request = UserRegister(username="traveler", email="traveler@example.com", password="secret")
 
     with pytest.raises(HTTPException) as exc_info:
-        await users.register(request, db=db)
+        await users.register(request, Request({"type": "http"}), db=db)
 
     assert exc_info.value.status_code == 400
     assert exc_info.value.detail == "用户名或邮箱已被使用"
