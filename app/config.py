@@ -3,6 +3,7 @@
 使用 pydantic-settings 管理环境变量
 """
 import os
+from app import trial_transport
 from contextlib import contextmanager
 from contextvars import ContextVar
 from uuid import UUID
@@ -85,6 +86,8 @@ class Settings(BaseSettings):
 
     @property
     def effective_llm_key(self) -> str:
+        if not self.is_model_owner and trial_transport.sponsored(_model_user.get()):
+            return trial_transport.MARKER
         return self._permitted_key(self.owner_llm_key or self.llm_api_key)
 
     @property

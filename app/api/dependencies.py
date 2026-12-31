@@ -3,7 +3,8 @@ API 依赖项
 """
 from typing import Annotated, AsyncIterator
 
-from fastapi import Depends, HTTPException, Path, status
+from app import trial_transport
+from fastapi import Request, Depends, HTTPException, Path, status
 from fastapi.security import HTTPBearer, HTTPAuthorizationCredentials
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy import select
@@ -22,6 +23,7 @@ ConversationId = Annotated[
 
 
 async def get_current_user(
+    request: Request,
     credentials: HTTPAuthorizationCredentials = Depends(security),
     db: AsyncSession = Depends(get_db)
 ) -> AsyncIterator[User]:
@@ -64,5 +66,9 @@ async def get_current_user(
         )
 
     # The identity comes from the verified token and database, never request fields.
+    task = request.path_params.get("conversation_id") if request.method == "POST" and (
+        "/chat/stream/" in request.url.path
+    ) else None
     with model_scope(user.id):
-        yield user
+        async with trial_transport.scope(user.id, task):
+            yield user

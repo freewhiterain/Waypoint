@@ -7,6 +7,7 @@ from langchain_openai import ChatOpenAI
 from pydantic import BaseModel, create_model
 
 from app.config import settings
+from app.trial_transport import TrialTransport
 
 
 # 跨调用复用的 httpx 客户端。get_llm 在每一次对话轮次都会被调用
@@ -27,7 +28,7 @@ def _shared_http_clients() -> tuple[httpx.Client, httpx.AsyncClient]:
     if _http_client is None or _http_client.is_closed:
         _http_client = httpx.Client(trust_env=False, timeout=60.0)
     if _http_async_client is None or _http_async_client.is_closed:
-        _http_async_client = httpx.AsyncClient(trust_env=False, timeout=60.0)
+        _http_async_client = httpx.AsyncClient(transport=TrialTransport(), trust_env=False, timeout=60.0)
     return _http_client, _http_async_client
 
 

@@ -2,6 +2,7 @@
 
 from typing import Any
 
+from app.trial_transport import MARKER
 from app.config import DEGRADED_PLANNING_MARKER, DEGRADED_PLANNING_REASON, settings
 
 
@@ -33,7 +34,7 @@ def create_planning_registry() -> tuple[Any, str | None]:
 
 def request_registry(state):
     # The process-wide registry is built at startup, outside any owner's scope.
-    if settings.is_model_owner:
+    if settings.is_model_owner or settings.effective_llm_key == MARKER:
         return create_planning_registry()
     return getattr(state, "planning_registry", None), getattr(state, "planning_fallback_reason", None)
 

@@ -108,3 +108,47 @@ async def test_failure_or_redirect_holds_full_reservation(account):
         response = await api.post("chat/completions", json={"model": "demo"})
         assert response.status_code == 502
     assert charges() == [(43000, "unknown")] * 2
+
+
+@pytest.mark.asyncio
+async def test_provider_factory_obeys_account_and_task(account, monkeypatch):
+    def endpoint(request):
+        assert request.headers["authorization"] == "Bearer fake-upstream"
+        return httpx.Response(
+            200,
+            json={
+                "id": "trial",
+                "object": "chat.completion",
+                "created": 1,
+                "model": "demo",
+                "choices": [
+                    {
+                        "index": 0,
+                        "message": {"role": "assistant", "content": "ok"},
+                        "finish_reason": "stop",
+                    }
+                ],
+                "usage": {"prompt_tokens": 12, "completion_tokens": 3, "total_tokens": 15},
+            },
+        )
+
+    monkeypatch.setattr(httpx, "AsyncHTTPTransport", lambda **kwargs: httpx.MockTransport(endpoint))
+
+    from app.config import model_scope, settings
+    from app.core.llm import get_llm, aclose_http_clients
+
+    monkeypatch.setattr(settings, "model_owner_id", uuid4())
+    monkeypatch.setattr(settings, "llm_base_url", "https://test.invalid/v1")
+    monkeypatch.setattr(settings, "llm_model", "demo")
+    await aclose_http_clients()
+    try:
+        with model_scope(account):
+            async with meter.scope(account, str(uuid4())):
+                assert not settings.effective_embedding_key
+                model = get_llm()
+                result = await model.ainvoke("test", stream=False)
+                assert result.content == "ok"
+            assert not settings.effective_llm_key
+    finally:
+        await aclose_http_clients()
+    assert charges() == [(21, "final")]
