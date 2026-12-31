@@ -2,22 +2,16 @@
 
 import { useState } from "react";
 import { ChevronDown, Ticket } from "lucide-react";
-import { request } from "@/api/client";
+import { trialCall, money } from "./trialClient";
+import TrialAdmin from "./TrialAdmin";
 import styles from "./TrialPanel.module.css";
 
 type Balance = { remaining: number; total: number; today: number; left: number; tasks: number; expires: number };
 type Access = { owner: boolean; enabled: boolean; balance: Balance | null };
 
-export function trialCall<T>(path: string, body?: unknown) {
-  return request<T>(body ? "POST" : "GET", "/api/v1/users/trial" + path, body);
-}
-
-export const money = (value: number) => "¥" + (value / 1000000).toLocaleString("zh-CN", {
-  minimumFractionDigits: 2, maximumFractionDigits: 6,
-});
-
 export default function TrialPanel() {
   const [data, setData] = useState<Access>();
+  const [open, setOpen] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [code, setCode] = useState("");
@@ -42,6 +36,7 @@ export default function TrialPanel() {
 
   return (
     <details className={styles.panel} onToggle={event => {
+      setOpen(event.currentTarget.open);
       if (event.currentTarget.open) void refresh();
       else setCode("");
     }}>
@@ -68,6 +63,7 @@ export default function TrialPanel() {
           )}
         </>}
         <button className={styles.link} type="button" onClick={()=>void refresh()} disabled={busy}>刷新额度</button>
+        {open && data?.owner && <TrialAdmin />}
       </div>
     </details>
   );

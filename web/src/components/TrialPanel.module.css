@@ -12,3 +12,8 @@
 .content button { background: var(--trial); border: 0; cursor: pointer; font: inherit; font-weight: 600; color: white; border-radius: 10px; padding: 10px 16px; }
 .content button:disabled { opacity: .5; cursor: default; }
 .content .link { padding: 3px 0; color: inherit; font-size: 13px; text-decoration: underline; text-underline-offset: 4px; background: transparent; justify-self: start; }
+.admin, .entry, .secret { display: grid; gap: 12px; border-top: 1px solid color-mix(in srgb, currentColor 15%, transparent); padding: 14px 0 0; min-width: 0; overflow-wrap: anywhere; }
+.admin .stop { background: #b7372e; }
+.admin .entry { gap: 8px; }
+.secret { padding: 12px; border: 0; border-radius: 12px; background: color-mix(in srgb, var(--trial) 9%, transparent); }
+.secret code { user-select: all; }
