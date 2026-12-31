@@ -9,6 +9,7 @@ import smtplib
 import sqlite3
 import ssl
 import time
+from threading import BoundedSemaphore
 from contextlib import closing, contextmanager
 from email.message import EmailMessage
 from pathlib import Path
@@ -235,6 +236,7 @@ def success(request: Request):
 class Ingress:
     def __init__(self, app):
         self.app = app
+        self.uploads = BoundedSemaphore(3)
 
     async def __call__(self, scope, receive, send):
         if (
@@ -249,7 +251,8 @@ class Ingress:
         try:
             if int(headers.get("content-length", "0")) > size:
                 raise HTTPException(413, "请求体过大")
-            if upload or "/import/" in scope["path"]:
+            limited = upload or "/import/" in scope["path"]
+            if limited:
                 ip = client_ip(scope)
                 await run_in_threadpool(
                     limit, ("upload:" + ip, MINUTE, 5), ("upload:" + ip, DAY, 30)
@@ -268,4 +271,11 @@ class Ingress:
                 raise HTTPException(413, "请求体过大")
             return msg
 
-        await self.app(scope, bounded, send)
+        if not limited:
+            return await self.app(scope, bounded, send)
+        if not self.uploads.acquire(blocking=False):
+            return await JSONResponse({"detail": "上传繁忙，请稍后重试"}, 429)(scope, receive, send)
+        try:
+            await self.app(scope, bounded, send)
+        finally:
+            self.uploads.release()

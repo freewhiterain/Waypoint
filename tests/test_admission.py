@@ -88,3 +88,24 @@ async def test_upload_checks_size_before_processing():
     }
     await abuse.Ingress(None)(scope, None, send)
     assert result[0]["status"] == 413
+
+
+@pytest.mark.asyncio
+async def test_concurrent_upload_limit_and_release_on_failure():
+    async def interrupted(*args):
+        raise RuntimeError("client disconnected")
+
+    sent = []
+
+    async def send(message):
+        sent.append(message)
+
+    app = abuse.Ingress(interrupted)
+    scope = {"type": "http", "method": "POST", "path": "/import/guide", "headers": []}
+    with app.uploads, app.uploads, app.uploads:
+        await app(scope, None, send)
+        assert sent[0]["status"] == 429
+    with app.uploads, app.uploads:
+        for _ in range(2):
+            with pytest.raises(RuntimeError, match="disconnected"):
+                await app(scope, None, send)
