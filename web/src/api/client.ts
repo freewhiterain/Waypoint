@@ -1,3 +1,4 @@
+import { verify } from "./verification";
 import type { Conversation, HistoryMessage, StreamEvent, TravelPlanDraft, User } from "./types";
 
 const TOKEN_KEY = "waypoint.token";
@@ -66,11 +67,16 @@ async function errorMessage(response: Response): Promise<string> {
 }
 
 async function request<T>(method: string, path: string, body?: unknown): Promise<T> {
-  const response = await fetch(path, {
+  const send = (extra: Record<string, string> = {}) => fetch(path, {
     method,
-    headers: headers(body !== undefined),
+    headers: { ...headers(body !== undefined), ...extra },
     body: body === undefined ? undefined : JSON.stringify(body),
   });
+  let response = await send();
+  if (response.status === 428 && ["/api/v1/users/login", "/api/v1/users/register"].includes(path)) {
+    const email = path.endsWith("/register") ? (body as { email: string }).email : undefined;
+    response = await send(await verify("/api/v1", email));
+  }
   if (response.status === 401) onUnauthorized();
   if (!response.ok) throw new ApiError(await errorMessage(response), response.status);
   return (await response.json()) as T;
