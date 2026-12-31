@@ -82,3 +82,40 @@ def test_http_access_balance_and_audit(ledger, monkeypatch):
         assert issued["code"] not in str(client.get("/trial").json())
     with budget.transaction() as (db, _):
         assert issued["code"] not in "".join(db.iterdump())
+
+
+def test_dashboard_enforces_owner_switch_and_credit(ledger, monkeypatch):
+    owner = uuid4()
+    current = SimpleNamespace(id=uuid4())
+    monkeypatch.setattr(api, "get_settings", lambda: SimpleNamespace(model_owner_id=owner))
+    app = FastAPI()
+    app.include_router(api.routes(lambda: current))
+    ticket = api.issue("owner", api.Issue(site=budget.SITE))
+    api.redeem("member", ticket["code"])
+    credit = {"ticket": ticket["ticket"], "cents": 50}
+    toggle = {"site": "all", "paused": True}
+    task = budget.lookup("member", "session")
+    charge = budget.reserve(task, 100000)
+    with TestClient(app) as client:
+        assert client.get("/trial/admin").status_code == 403
+        assert client.post("/trial/switch", json=toggle).status_code == 403
+        assert client.post("/trial/credit", json=credit).status_code == 403
+        current.id = owner
+        assert client.post("/trial/credit", json={**credit, "cents": 1}).status_code == 409
+        assert client.post("/trial/credit", json=credit).status_code == 200
+        assert client.post("/trial/switch", json=toggle).status_code == 200
+        with pytest.raises(budget.Unavailable):
+            budget.reserve(task, 1)
+        budget.settle(charge, None)
+        stats = client.get("/trial/admin").json()
+        assert stats["paused"] == ["all"]
+        assert stats["stats"][0]["uncertain"] == 1
+        assert stats["tickets"][0]["credit"] == 500000
+        assert stats["recent"][0]["action"] == "pause"
+        assert ticket["code"] not in str(stats)
+        assert (
+            client.post("/trial/switch", json={"site": "all", "paused": False}).status_code == 200
+        )
+        assert budget.reserve(task, 400000)
+        with pytest.raises(budget.Unavailable):
+            budget.reserve(task, 1)

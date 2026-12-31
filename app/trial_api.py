@@ -125,6 +125,76 @@ def balance(user):
     return data
 
 
+class Control(BaseModel):
+    site: Literal["waypoint", "lockoffer", "all"]
+    paused: bool = Field(strict=True)
+
+
+class Credit(Ticket):
+    cents: int = Field(ge=1, le=300, strict=True)
+
+
+def dashboard(page):
+    with ledger() as (db, now):
+        day, month = budget.periods(now)
+        stats = db.execute(
+            """SELECT site, SUM(amount) monthly, COUNT(*) calls,
+            COALESCE(SUM(amount) FILTER(WHERE created>=?),0) daily,
+            COUNT(*) FILTER(WHERE status='unknown' OR
+                (status='held' AND created<=?)) uncertain,
+            COUNT(*) FILTER(WHERE status='held' AND created>?) pending
+            FROM charges WHERE created>=? GROUP BY site""",
+            (day, now - 900, now - 900, month),
+        ).fetchall()
+        tickets = db.execute(
+            """SELECT t.id,t.site,t.uid,t.credit,t.expires,t.revoked,
+                COALESCE(SUM(c.amount),0) spent, COUNT(DISTINCT c.task) used,t.tasks
+                FROM (SELECT * FROM tickets ORDER BY created DESC,id DESC LIMIT 11 OFFSET ?) t
+                LEFT JOIN charges c ON c.ticket=t.id GROUP BY t.id
+                ORDER BY t.created DESC,t.id DESC""",
+            (page * 10,),
+        ).fetchall()
+        activities = db.execute(
+            "SELECT created,site,action,target FROM audit ORDER BY rowid DESC LIMIT 10"
+        ).fetchall()
+        return {
+            "stats": [dict(r) for r in stats],
+            "monthly": budget.MONTHLY,
+            "daily": budget.SITE_DAILY,
+            "paused": [r[0] for r in db.execute("SELECT name FROM switches WHERE paused=1")],
+            "level": db.execute(
+                "SELECT COALESCE(MAX(level),0) FROM alerts WHERE period=?", (str(month),)
+            ).fetchone()[0],
+            "tickets": [dict(r) for r in tickets[:10]],
+            "more": len(tickets) > 10,
+            "recent": [dict(r) for r in activities],
+        }
+
+
+def switch(uid, body):
+    with ledger() as (db, now):
+        db.execute("INSERT OR REPLACE INTO switches VALUES(?,?)", (body.site, int(body.paused)))
+        event(db, now, uid, "pause" if body.paused else "resume", body.site)
+    return {"paused": body.paused}
+
+
+def adjust(uid, body):
+    amount = body.cents * 10000
+    with ledger() as (db, now):
+        spent = db.execute(
+            "SELECT COALESCE(SUM(amount),0) FROM charges WHERE ticket=?", (body.ticket,)
+        ).fetchone()[0]
+        if amount < spent:
+            raise HTTPException(409, "额度不能低于已使用和预留的金额")
+        if not db.execute(
+            "UPDATE tickets SET credit=? WHERE id=? AND revoked=0 AND expires>?",
+            (amount, body.ticket, now),
+        ).rowcount:
+            raise HTTPException(404, "邀请已失效")
+        event(db, now, uid, "credit", f"{body.ticket}/{body.cents}")
+    return {"credit": amount}
+
+
 def no_cache(response: Response):
     response.headers["Cache-Control"] = "no-store"
 
@@ -151,5 +221,20 @@ def routes(current_user):
     @router.post("/revoke")
     def remove(body: Ticket, user=identity):
         return revoke(require_owner(user), body.ticket)
+
+    @router.get("/admin")
+    def overview(user=identity, page: int = 0):
+        require_owner(user)
+        if not 0 <= page <= 100000:
+            raise HTTPException(400, "无效页码")
+        return dashboard(page)
+
+    @router.post("/switch")
+    def control(body: Control, user=identity):
+        return switch(require_owner(user), body)
+
+    @router.post("/credit")
+    def update(body: Credit, user=identity):
+        return adjust(require_owner(user), body)
 
     return router
