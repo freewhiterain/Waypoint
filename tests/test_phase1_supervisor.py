@@ -124,7 +124,7 @@ async def test_supervisor_geocodes_only_missing_itinerary_stops_when_external_to
             seen.update(city=city, names=[place.name for place in places])
             return {place.id: (30.67, 104.06) for place in places}
 
-    monkeypatch.setattr(supervisor, "settings", SimpleNamespace(enable_external_tools=True, amap_api_key="test"))
+    monkeypatch.setattr(supervisor, "settings", SimpleNamespace(enable_external_tools=True, effective_amap_key="test"))
     monkeypatch.setattr(route_graph, "AmapRouteProvider", FakeAmap)
     monkeypatch.setattr(route_graph, "RouteGraphStore", lambda: None)
 

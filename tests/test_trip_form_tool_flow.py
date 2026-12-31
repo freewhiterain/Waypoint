@@ -191,6 +191,10 @@ async def endpoint_client(user):
 def configure_endpoint(monkeypatch, repository):
     from app.services import trip_form as tools
 
+    from app.governance import postgres
+    from app.memory.service import InMemoryPreferenceRepository
+
+    monkeypatch.setattr(postgres, "PostgresPreferenceRepository", InMemoryPreferenceRepository)
     session = RecordingSession()
     events = RecordingEventRepository()
     monkeypatch.setattr(tools, "PostgresToolInvocationRepository", lambda: repository, raising=False)
