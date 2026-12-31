@@ -5,7 +5,7 @@ from fastapi import APIRouter, Request, Depends, HTTPException, status
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy import select
-from app import abuse
+from app import abuse, trial_api
 from fastapi.concurrency import run_in_threadpool
 from app.models.base import get_db
 from app.models.user import User
@@ -105,3 +105,6 @@ async def get_current_user_info(
 ):
     """获取当前用户信息"""
     return UserResponse.model_validate(user)
+
+
+router.include_router(trial_api.routes(get_current_user))
