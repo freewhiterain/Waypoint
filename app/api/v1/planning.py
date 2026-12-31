@@ -9,6 +9,7 @@ from pydantic import BaseModel, Field
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app import trial_transport
 from app.agents import factory as agent_factory
 from app.api.dependencies import ConversationId, get_current_user
 from app.core.checkpointer import get_checkpointer
@@ -97,17 +98,18 @@ async def create_planning_task(
         defaults = {}
     requirement = apply_preference_defaults(requirement, defaults)
     app_state = getattr(getattr(request, "app", None), "state", None)
-    registry, fallback_reason = agent_factory.request_registry(app_state)
-    draft = await run_travel_planning(
-        requirement,
-        checkpointer=await get_checkpointer(),
-        event_service=event_service,
-        task_id=task_id,
-        user_id=str(user.id),
-        registry=registry,
-        fallback_reason=fallback_reason,
-        conversation_id=conversation_id,
-    )
+    async with trial_transport.scope(user.id, conversation_id):
+        registry, fallback_reason = agent_factory.request_registry(app_state)
+        draft = await run_travel_planning(
+            requirement,
+            checkpointer=await get_checkpointer(),
+            event_service=event_service,
+            task_id=task_id,
+            user_id=str(user.id),
+            registry=registry,
+            fallback_reason=fallback_reason,
+            conversation_id=conversation_id,
+        )
     draft_record = None
     if conversation_id:
         draft_record = await save_trip_draft(

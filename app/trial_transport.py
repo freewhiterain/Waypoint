@@ -31,11 +31,11 @@ def configured() -> bool:
 
 
 @asynccontextmanager
-async def scope(uid: UUID, task: str | None) -> AsyncIterator[None]:
+async def scope(uid: UUID | str, task: str | None) -> AsyncIterator[None]:
     trial = None
     if task and configured():
         try:
-            trial = await asyncio.to_thread(budget.lookup, str(uid), str(UUID(str(task))))
+            trial = await asyncio.to_thread(budget.lookup, str(UUID(str(uid))), str(UUID(str(task))))
         except (budget.Unavailable, ValueError):
             logger.warning("Trial ledger or task unavailable, using local mode")
     token = _current.set(trial)

@@ -7,10 +7,11 @@
 import asyncio
 import json
 from collections.abc import AsyncIterator
-from contextlib import suppress
+from contextlib import aclosing, suppress
 from datetime import timedelta
 from typing import Any
 
+from app import trial_transport
 from app.agents import factory as agent_factory
 from app.api.sse import SSEEventBuilder, sse
 from app.core.checkpointer import get_checkpointer
@@ -465,4 +466,12 @@ async def open_tool_result_stream(call_id: str, data: ToolResultRequest, user_id
         return existing_completion_stream(call_id, record.conversation_id, record.result)
     if record.status not in {"pending", "processing"}:
         raise ToolResultError(409, "Tool invocation is not pending")
-    return tool_result_stream(call_id, data, user_id, record)
+    return _scoped_result(call_id, data, user_id, record)
+
+
+async def _scoped_result(call_id, data, user_id, record):
+    # The verified invocation determines the task, never a client-provided tool ID.
+    stream = tool_result_stream(call_id, data, user_id, record)
+    async with trial_transport.scope(user_id, record.conversation_id), aclosing(stream):
+        async for frame in stream:
+            yield frame

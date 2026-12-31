@@ -190,7 +190,7 @@ def reserve(trial: Trial, maximum: int) -> str:
 
 
 def settle(charge: str, amount: int | None) -> None:
-    with transaction() as (db, now):
+    with transaction() as (db, _):
         row = db.execute("SELECT * FROM charges WHERE id=? AND status='held'", (charge,)).fetchone()
         if row is None:
             return

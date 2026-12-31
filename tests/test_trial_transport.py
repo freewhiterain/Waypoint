@@ -152,3 +152,29 @@ async def test_provider_factory_obeys_account_and_task(account, monkeypatch):
     finally:
         await aclose_http_clients()
     assert charges() == [(21, "final")]
+
+
+
+@pytest.mark.asyncio
+async def test_confirmed_form_shares_the_conversation_task(account, monkeypatch):
+    from types import SimpleNamespace
+    from app.config import model_scope
+    from app.services import trip_form
+
+    conversation = str(uuid4())
+    captured = []
+
+    async def results(*args):
+        captured.append(meter._current.get())
+        yield "result"
+
+    monkeypatch.setattr(trip_form, "tool_result_stream", results)
+    record = SimpleNamespace(conversation_id=conversation)
+    with model_scope(account):
+        async with meter.scope(account, conversation):
+            original = meter._current.get()
+            assert original is not None
+        stream = trip_form._scoped_result("call", None, str(account), record)
+        assert [part async for part in stream] == ["result"]
+        assert captured == [original]
+        assert not meter.sponsored(account)
